@@ -1,16 +1,9 @@
-// Northstar Rescue entry (Node 22, standard library only): the game is this directory's
-// game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
-// modules, no library and no network request), and the program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. Northstar Rescue is a chase-view alpine
-// medical-relief flight game: take off from runway 27, fly through three beacon gates while a
-// jammer fires on a watchable cadence, manage fuel and damage, then land back on the runway to win.
-// The game source lives in game/src/ (config, random, input, world, render, audio, shots, main),
-// the screenshots in screenshots/ (the first by name is the cover), and shots.json names the queries.
-//
-// Serve it locally with `node serve.ts`, then open http://localhost:8080.
-// Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
-//   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+// Entry builder for Northstar Rescue, an offline Canvas 2D alpine relief sortie.
+// This file uses only Node's standard library plus the vendored dossier builder.
+// It publishes the static browser game and its four captured views to the output folder.
+// The simulation modules remain under game/src; no package install or network is needed.
+// Run locally with node serve.ts, or set MAKEFUN_OUTPUT_DIR and run node main.ts.
+// The resulting dossier is produced by the same vendored function used by the scorer.
 
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
