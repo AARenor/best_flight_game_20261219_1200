@@ -4,16 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
-<link rel="apple-touch-icon" href="data:,">
-<title>Solara Sunline Courier</title>
+<title>Aurora Courier</title>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #203b59; }
-  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
-  #status { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #050818; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 </style>
 </head>
 <body>
-<canvas id="game" aria-label="Solara Sunline Courier: fly through solar thermal gates, manage heat and battery, and land on runway 09"></canvas>
+<canvas id="game" aria-label="Aurora Courier: fly a ski-plane under the northern lights, clear beacon gates, manage fuel and ice, evade the raider, and land at Kanger Base"></canvas>
 <p id="status" role="status" aria-live="polite"></p>
 <script type="module" src="./src/main.js"></script>
 </body>

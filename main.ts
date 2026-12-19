@@ -1,4 +1,4 @@
-// Solara Sunline Courier publication entrypoint for the offline browser game.
+// Aurora Courier publication entrypoint for the offline browser game.
 // Copy the static game and captured views, then emit the scorer's dossier.
 import { cpSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";

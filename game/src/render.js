@@ -1,5 +1,6 @@
-// Canvas presentation for Solara: projected desert terrain, a detailed solar
-// courier, thermal gates, raider effects and large readable flight instruments.
+// Canvas presentation for Aurora Courier: projected arctic night terrain under an
+// animated aurora, a detailed ski-plane, target rings, raider effects, six analog
+// flight instruments, a minimap and large readable HUD panels.
 import { FONT, MISSION, MONO, PALETTE, PLANE, RAIDER, VIEW } from './config.js';
 import { SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE, SCREEN_WIN } from './world.js';
 
@@ -7,10 +8,15 @@ const W = VIEW.width;
 const H = VIEW.height;
 const TAU = Math.PI * 2;
 function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+function lerp(a, b, t) { return a + (b - a) * t; }
 
 export function createRenderer(canvas, terrainHeightAt) {
   const ctx = canvas.getContext('2d');
   const view = { scale: 1, ox: 0, oy: 0 };
+  const stars = [];
+  for (let i = 0; i < 140; i += 1) {
+    stars.push({ x: (i * 7919) % W, y: (i * 104729) % (H * 0.55), r: 0.5 + ((i * 31) % 10) / 10, p: (i * 13) % 100 });
+  }
 
   function resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -41,7 +47,7 @@ export function createRenderer(canvas, terrainHeightAt) {
       heading: p.heading, pitch: p.pitch, cos: Math.cos(p.heading), sin: Math.sin(p.heading) };
   }
 
-  function panel(x, y, w, h, edge = PALETTE.panelEdge, alpha = 0.9) {
+  function panel(x, y, w, h, edge = PALETTE.panelEdge, alpha = 0.88) {
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.fillStyle = PALETTE.panel;
@@ -74,548 +80,692 @@ export function createRenderer(canvas, terrainHeightAt) {
   function drawSky(cam, time) {
     const sky = ctx.createLinearGradient(0, 0, 0, H);
     sky.addColorStop(0, PALETTE.skyTop);
-    sky.addColorStop(0.43, PALETTE.skyMid);
-    sky.addColorStop(0.75, PALETTE.skyLow);
+    sky.addColorStop(0.4, PALETTE.skyMid);
+    sky.addColorStop(0.72, PALETTE.skyLow);
     sky.addColorStop(1, PALETTE.horizon);
     ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
-    const sunX = W * 0.76 - cam.heading * 180;
-    const sunY = H * 0.22 + cam.pitch * 75;
-    const glow = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, 190);
-    glow.addColorStop(0, 'rgba(255,246,196,0.95)');
-    glow.addColorStop(0.25, 'rgba(255,214,143,0.48)');
-    glow.addColorStop(1, 'rgba(255,190,120,0)');
-    ctx.fillStyle = glow; ctx.fillRect(sunX - 190, sunY - 190, 380, 380);
-    ctx.fillStyle = PALETTE.sun; ctx.beginPath(); ctx.arc(sunX, sunY, 34, 0, TAU); ctx.fill();
-    ctx.save(); ctx.globalAlpha = 0.2; ctx.fillStyle = '#ffe7c2';
-    for (let i = 0; i < 6; i += 1) {
-      const x = ((i * 271 + time * (2 + i)) % (W + 400)) - 200;
-      const y = 82 + (i % 3) * 48;
-      ctx.beginPath(); ctx.ellipse(x, y, 110 + i * 9, 11 + (i % 2) * 4, -0.05, 0, TAU); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(x + 65, y - 8, 62, 9, 0.04, 0, TAU); ctx.fill();
+    for (const s of stars) {
+      const tw = 0.4 + 0.6 * Math.abs(Math.sin(time * 0.8 + s.p));
+      ctx.globalAlpha = tw * 0.8;
+      ctx.fillStyle = PALETTE.star;
+      ctx.beginPath(); ctx.arc(s.x - cam.heading * 40 % W, s.y + cam.pitch * 30, s.r, 0, TAU); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    const moonX = W * 0.82 - cam.heading * 120;
+    const moonY = H * 0.16 + cam.pitch * 60;
+    const mg = ctx.createRadialGradient(moonX, moonY, 5, moonX, moonY, 80);
+    mg.addColorStop(0, PALETTE.moonGlow); mg.addColorStop(1, 'transparent');
+    ctx.fillStyle = mg; ctx.beginPath(); ctx.arc(moonX, moonY, 80, 0, TAU); ctx.fill();
+    ctx.fillStyle = PALETTE.moon; ctx.beginPath(); ctx.arc(moonX, moonY, 22, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#e8e0c8'; ctx.beginPath(); ctx.arc(moonX - 6, moonY - 4, 5, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(moonX + 7, moonY + 5, 3, 0, TAU); ctx.fill();
+    drawAurora(cam, time);
+  }
+
+  function drawAurora(cam, time) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let band = 0; band < 3; band += 1) {
+      const baseY = H * (0.18 + band * 0.07);
+      const color = band === 0 ? PALETTE.auroraA : band === 1 ? PALETTE.auroraB : PALETTE.auroraC;
+      const grad = ctx.createLinearGradient(0, baseY - 60, 0, baseY + 80);
+      grad.addColorStop(0, 'transparent');
+      grad.addColorStop(0.4, color + '44');
+      grad.addColorStop(0.6, color + '66');
+      grad.addColorStop(1, 'transparent');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(0, baseY);
+      for (let x = 0; x <= W; x += 20) {
+        const wave = Math.sin(x * 0.008 + time * 0.5 + band * 2) * 30 +
+          Math.sin(x * 0.003 + time * 0.3 + band) * 50;
+        ctx.lineTo(x, baseY + wave - cam.heading * 30);
+      }
+      ctx.lineTo(W, baseY + 120); ctx.lineTo(0, baseY + 120);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = color + '88'; ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let x = 0; x <= W; x += 20) {
+        const wave = Math.sin(x * 0.008 + time * 0.5 + band * 2) * 30 +
+          Math.sin(x * 0.003 + time * 0.3 + band) * 50;
+        const y = baseY + wave - cam.heading * 30;
+        if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
     }
     ctx.restore();
   }
 
-  function drawMesas(cam) {
-    const layers = [
-      { base: 0.40, height: 150, width: 330, color: PALETTE.farMesa, drift: 0.10 },
-      { base: 0.45, height: 180, width: 290, color: PALETTE.midMesa, drift: 0.20 },
-      { base: 0.50, height: 155, width: 250, color: PALETTE.nearMesa, drift: 0.34 },
-    ];
-    for (let l = 0; l < layers.length; l += 1) {
-      const layer = layers[l];
-      const offset = cam.heading * W * layer.drift + cam.x * layer.drift + cam.z * layer.drift * 0.12;
-      const shift = ((offset % layer.width) + layer.width) % layer.width;
-      const base = H * layer.base + cam.pitch * 90;
-      for (let i = -2; i < Math.ceil(W / layer.width) + 2; i += 1) {
-        const id = i + Math.floor(offset / layer.width);
-        const x = i * layer.width - shift;
-        const h = layer.height * (0.65 + 0.35 * (0.5 + 0.5 * Math.sin(id * 1.73 + l)));
-        const w = layer.width;
-        ctx.fillStyle = layer.color;
+  function drawTerrain(cam, state, time) {
+    const rows = 26;
+    const cols = 30;
+    const spanZ = 1400;
+    const spanX = 1600;
+    for (let r = rows - 1; r >= 0; r -= 1) {
+      const z0 = cam.z + (r / rows) * spanZ;
+      const z1 = cam.z + ((r + 1) / rows) * spanZ;
+      for (let c = 0; c < cols; c += 1) {
+        const x0 = cam.x - spanX / 2 + (c / cols) * spanX;
+        const x1 = cam.x - spanX / 2 + ((c + 1) / cols) * spanX;
+        const h00 = terrainHeightAt(x0, z0);
+        const h10 = terrainHeightAt(x1, z0);
+        const h01 = terrainHeightAt(x0, z1);
+        const h11 = terrainHeightAt(x1, z1);
+        const p00 = project(x0, h00, z0, cam);
+        const p10 = project(x1, h10, z0, cam);
+        const p01 = project(x0, h01, z1, cam);
+        const p11 = project(x1, h11, z1, cam);
+        if (!p00 || !p10 || !p01 || !p11) continue;
+        const avgH = (h00 + h10 + h01 + h11) / 4;
+        const snowAmt = clamp((avgH + 20) / 60, 0, 1);
+        const shade = 0.3 + snowAmt * 0.7;
+        const rC = Math.round(lerp(26, 216, shade));
+        const gC = Math.round(lerp(36, 228, shade));
+        const bC = Math.round(lerp(64, 240, shade));
+        const dist = (p00.depth + p11.depth) / 2;
+        const fog = clamp(1 - dist / 1600, 0.15, 1);
+        ctx.fillStyle = 'rgb(' + Math.round(rC * fog + 10 * (1 - fog)) + ',' +
+          Math.round(gC * fog + 16 * (1 - fog)) + ',' + Math.round(bC * fog + 40 * (1 - fog)) + ')';
         ctx.beginPath();
-        ctx.moveTo(x, base); ctx.lineTo(x + w * 0.12, base - h * 0.32);
-        ctx.lineTo(x + w * 0.25, base - h * 0.38); ctx.lineTo(x + w * 0.34, base - h * 0.88);
-        ctx.lineTo(x + w * 0.42, base - h); ctx.lineTo(x + w * 0.67, base - h);
-        ctx.lineTo(x + w * 0.75, base - h * 0.82); ctx.lineTo(x + w * 0.84, base - h * 0.76);
-        ctx.lineTo(x + w * 0.93, base - h * 0.25); ctx.lineTo(x + w, base);
+        ctx.moveTo(p00.x, p00.y); ctx.lineTo(p10.x, p10.y);
+        ctx.lineTo(p11.x, p11.y); ctx.lineTo(p01.x, p01.y);
         ctx.closePath(); ctx.fill();
-        ctx.fillStyle = 'rgba(55,31,48,0.20)';
-        ctx.beginPath(); ctx.moveTo(x + w * 0.42, base - h); ctx.lineTo(x + w * 0.67, base - h);
-        ctx.lineTo(x + w * 0.75, base - h * 0.82); ctx.lineTo(x + w * 0.60, base - h * 0.70);
-        ctx.lineTo(x + w * 0.52, base); ctx.lineTo(x + w * 0.34, base); ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = 'rgba(255,205,147,0.28)'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(x + w * 0.34, base - h * 0.88); ctx.lineTo(x + w * 0.42, base - h);
-        ctx.lineTo(x + w * 0.67, base - h); ctx.lineTo(x + w * 0.75, base - h * 0.82); ctx.stroke();
-        ctx.strokeStyle = 'rgba(71,38,50,0.25)'; ctx.lineWidth = 1;
-        for (let s = 1; s < 4; s += 1) {
-          const yy = base - h * (0.18 + s * 0.16);
-          ctx.beginPath(); ctx.moveTo(x + w * 0.18, yy); ctx.lineTo(x + w * 0.86, yy + 3); ctx.stroke();
+        if (snowAmt > 0.5 && dist < 800) {
+          ctx.strokeStyle = 'rgba(240,246,255,' + (0.15 * snowAmt * fog) + ')';
+          ctx.lineWidth = 1; ctx.stroke();
+        }
+      }
+    }
+    drawRunway(cam, MISSION.startRunway, state);
+    drawRunway(cam, MISSION.finishRunway, state);
+  }
+
+  function drawRunway(cam, runway, state) {
+    const y = terrainHeightAt(0, (runway.start + runway.end) / 2) + 0.3;
+    const segments = 12;
+    for (let i = 0; i < segments; i += 1) {
+      const z0 = runway.start + (i / segments) * (runway.end - runway.start);
+      const z1 = runway.start + ((i + 1) / segments) * (runway.end - runway.start);
+      const hw = runway.width / 2;
+      const p1 = project(-hw, y, z0, cam);
+      const p2 = project(hw, y, z0, cam);
+      const p3 = project(hw, y, z1, cam);
+      const p4 = project(-hw, y, z1, cam);
+      if (!p1 || !p2 || !p3 || !p4) continue;
+      const isFinish = runway === MISSION.finishRunway;
+      poly([p1, p2, p3, p4], isFinish ? '#1a2a1a' : PALETTE.runway);
+      if (i % 2 === 0) {
+        const m1 = project(-2, y + 0.1, z0, cam);
+        const m2 = project(2, y + 0.1, z0, cam);
+        const m3 = project(2, y + 0.1, z1, cam);
+        const m4 = project(-2, y + 0.1, z1, cam);
+        if (m1 && m2 && m3 && m4) poly([m1, m2, m3, m4], PALETTE.runwayLine);
+      }
+      const e1 = project(-hw, y + 0.1, z0, cam);
+      const e2 = project(-hw + 2, y + 0.1, z0, cam);
+      const e3 = project(-hw + 2, y + 0.1, z1, cam);
+      const e4 = project(-hw, y + 0.1, z1, cam);
+      if (e1 && e2 && e3 && e4) poly([e1, e2, e3, e4], PALETTE.runwayEdge);
+      const f1 = project(hw - 2, y + 0.1, z0, cam);
+      const f2 = project(hw, y + 0.1, z0, cam);
+      const f3 = project(hw, y + 0.1, z1, cam);
+      const f4 = project(hw - 2, y + 0.1, z1, cam);
+      if (f1 && f2 && f3 && f4) poly([f1, f2, f3, f4], PALETTE.runwayEdge);
+    }
+    const midZ = (runway.start + runway.end) / 2;
+    const lp = project(0, y + 8, midZ, cam);
+    if (lp && lp.depth < 600) {
+      label(runway.name, lp.x, lp.y, Math.max(10, 24 * lp.scale * 0.05), PALETTE.runwayEdge, 'center');
+    }
+  }
+
+  function drawGates(cam, state, time) {
+    for (const gate of state.gates) {
+      if (gate.passed) continue;
+      const segments = 24;
+      const color = gate === state.gates.find((g) => !g.passed) ? PALETTE.gate : PALETTE.gatePassed;
+      for (let i = 0; i < segments; i += 1) {
+        const a0 = (i / segments) * TAU;
+        const a1 = ((i + 1) / segments) * TAU;
+        const r = gate.radius;
+        const p1 = project(gate.x + Math.cos(a0) * r, gate.y + Math.sin(a0) * r, gate.z, cam);
+        const p2 = project(gate.x + Math.cos(a1) * r, gate.y + Math.sin(a1) * r, gate.z, cam);
+        if (!p1 || !p2) continue;
+        const pulse = 0.6 + 0.4 * Math.sin(time * 3 + i * 0.3);
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = pulse;
+        ctx.lineWidth = Math.max(1, 4 * p1.scale * 0.08);
+        ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      const cp = project(gate.x, gate.y, gate.z, cam);
+      if (cp && cp.depth < 500) {
+        const isNext = gate === state.gates.find((g) => !g.passed);
+        if (isNext) {
+          label('GATE ' + (gate.index + 1), cp.x, cp.y - gate.radius * cp.scale * 0.08 - 20,
+            Math.max(10, 18 * cp.scale * 0.06), PALETTE.gate, 'center');
+          const dist = Math.round(Math.hypot(state.plane.x - gate.x, state.plane.z - gate.z));
+          label(dist + 'M', cp.x, cp.y + gate.radius * cp.scale * 0.08 + 20,
+            Math.max(9, 14 * cp.scale * 0.05), PALETTE.textDim, 'center');
         }
       }
     }
   }
 
-  function terrainPoint(cam, depth, side) {
-    const wx = cam.x + Math.sin(cam.heading) * depth + Math.cos(cam.heading) * side;
-    const wz = cam.z + Math.cos(cam.heading) * depth - Math.sin(cam.heading) * side;
-    return project(wx, terrainHeightAt(wx, wz), wz, cam);
-  }
-
-  function drawTerrain(cam) {
-    const horizon = H * 0.43 + cam.pitch * 90;
-    const ground = ctx.createLinearGradient(0, horizon, 0, H);
-    ground.addColorStop(0, '#e7b478'); ground.addColorStop(0.5, PALETTE.sand);
-    ground.addColorStop(1, PALETTE.sandDark);
-    ctx.fillStyle = ground; ctx.fillRect(0, horizon, W, H - horizon);
-    const depths = [900, 650, 460, 330, 240, 170, 120, 85, 58, 38, 24];
-    const sides = [-700, -480, -320, -200, -110, 0, 110, 200, 320, 480, 700];
-    const rows = depths.map((depth) => sides.map((side) => terrainPoint(cam, depth, side)));
-    for (let r = 0; r < rows.length - 1; r += 1) {
-      for (let c = 0; c < sides.length - 1; c += 1) {
-        const points = [rows[r][c], rows[r][c + 1], rows[r + 1][c + 1], rows[r + 1][c]];
-        const light = (r + c) % 4 === 0 ? PALETTE.sandLight : (r + c) % 4 === 1 ? PALETTE.sand : '#cf8e60';
-        poly(points, light, 'rgba(130,75,58,0.16)', 1);
-      }
-      if (r % 2 === 0) {
-        ctx.strokeStyle = 'rgba(255,222,158,0.38)'; ctx.lineWidth = 2;
-        ctx.beginPath();
-        let started = false;
-        for (const point of rows[r]) {
-          if (!point) { started = false; continue; }
-          if (!started) { ctx.moveTo(point.x, point.y); started = true; }
-          else ctx.lineTo(point.x, point.y);
-        }
-        ctx.stroke();
-      }
-    }
-    const haze = ctx.createLinearGradient(0, horizon - 20, 0, horizon + 150);
-    haze.addColorStop(0, 'rgba(255,218,164,0.65)'); haze.addColorStop(1, 'rgba(255,218,164,0)');
-    ctx.fillStyle = haze; ctx.fillRect(0, horizon - 20, W, 170);
-  }
-
-  function drawRunway(cam, runway) {
-    const half = runway.width / 2;
-    function point(x, z) { return project(x, terrainHeightAt(x, z) + 0.22, z, cam); }
-    function quad(x1, x2, z1, z2, color) {
-      poly([point(x1, z1), point(x2, z1), point(x2, z2), point(x1, z2)], color);
-    }
-    for (let z = runway.start; z < runway.end; z += 20) {
-      const end = Math.min(runway.end, z + 20);
-      quad(-half, half, z, end, Math.floor(z / 20) % 2 ? '#263b48' : '#2d4652');
-      quad(-half, -half + 1.2, z, end, PALETTE.runwayEdge);
-      quad(half - 1.2, half, z, end, PALETTE.runwayEdge);
-    }
-    for (let z = runway.start + 12; z < runway.end - 10; z += 38) {
-      quad(-0.8, 0.8, z, Math.min(runway.end, z + 19), PALETTE.runwayLine);
-    }
-    for (const z of [runway.start + 8, runway.end - 14]) {
-      for (let x = -half + 5; x < half - 4; x += 7) quad(x, x + 3.5, z, z + 6, PALETTE.runwayLine);
-    }
-    for (let z = runway.start; z < runway.end; z += 40) {
-      for (const side of [-half - 3, half + 3]) {
-        const light = point(side, z);
-        if (light) {
-          ctx.fillStyle = '#ffe49a'; ctx.beginPath();
-          ctx.arc(light.x, light.y, clamp(light.scale * 0.4, 1.5, 5), 0, TAU); ctx.fill();
-        }
-      }
-    }
-    const middle = (runway.start + runway.end) / 2;
-    const marker = point(0, middle);
-    if (marker && marker.scale > 1.1) {
-      label(runway.name, marker.x, marker.y, clamp(marker.scale * 2.5, 18, 36), PALETTE.runwayLine, 'center');
-    }
-  }
-
-  function drawProps(cam) {
-    const props = [
-      { x: -72, z: 150, kind: 'solar' }, { x: 78, z: 180, kind: 'solar' },
-      { x: -85, z: 980, kind: 'solar' }, { x: 85, z: 1080, kind: 'solar' },
-      { x: -150, z: 360, kind: 'rock' }, { x: 170, z: 630, kind: 'rock' },
-      { x: -190, z: 840, kind: 'rock' },
-    ];
-    for (const prop of props) {
-      const p = project(prop.x, terrainHeightAt(prop.x, prop.z) + 2, prop.z, cam);
-      if (!p || p.scale < 0.5) continue;
-      const s = clamp(p.scale * 2.2, 0.5, 2.5);
-      ctx.save(); ctx.translate(p.x, p.y); ctx.scale(s, s);
-      if (prop.kind === 'solar') {
-        ctx.strokeStyle = '#5b4a42'; ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 18); ctx.stroke();
-        poly([{x:-25,y:0},{x:25,y:0},{x:18,y:-14},{x:-18,y:-14}], PALETTE.solar, '#8bd4d2', 1);
-        ctx.strokeStyle = PALETTE.solarLight; ctx.lineWidth = 1;
-        for (let i = -15; i <= 15; i += 10) { ctx.beginPath(); ctx.moveTo(i, -1); ctx.lineTo(i * 0.75, -13); ctx.stroke(); }
-        ctx.beginPath(); ctx.moveTo(-22, -7); ctx.lineTo(22, -7); ctx.stroke();
-      } else {
-        ctx.fillStyle = '#80515048';
-        ctx.beginPath(); ctx.moveTo(-22, 4); ctx.lineTo(-12, -18); ctx.lineTo(4, -26);
-        ctx.lineTo(20, -8); ctx.lineTo(26, 4); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#a6674f';
-        ctx.beginPath(); ctx.moveTo(-18, 2); ctx.lineTo(-8, -15); ctx.lineTo(3, -20);
-        ctx.lineTo(12, -5); ctx.lineTo(18, 2); ctx.closePath(); ctx.fill();
-      }
-      ctx.restore();
-    }
-  }
-
-  function drawThermalGate(gate, cam, state) {
-    const point = project(gate.x, gate.y, gate.z, cam);
-    if (!point) return;
-    const radius = gate.radius * point.scale;
-    if (radius < 4 || radius > 1500) return;
-    const color = gate.passed ? PALETTE.gatePassed : gate.index === state.gatesPassed ? PALETTE.gate : PALETTE.gateHot;
-    ctx.save(); ctx.translate(point.x, point.y); ctx.scale(1, 0.78);
-    const glow = ctx.createRadialGradient(0, 0, radius * 0.3, 0, 0, radius * 1.25);
-    glow.addColorStop(0, 'rgba(99,243,212,0)');
-    glow.addColorStop(0.75, gate.passed ? 'rgba(123,169,159,0.08)' : 'rgba(99,243,212,0.22)');
-    glow.addColorStop(1, 'rgba(99,243,212,0)');
-    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(0, 0, radius * 1.25, 0, TAU); ctx.fill();
-    ctx.fillStyle = gate.passed ? 'rgba(123,169,159,0.05)' : 'rgba(99,243,212,0.07)';
-    ctx.beginPath(); ctx.arc(0, 0, radius * 0.88, 0, TAU); ctx.fill();
-    ctx.strokeStyle = 'rgba(20,43,58,0.8)'; ctx.lineWidth = Math.max(7, radius * 0.13);
-    ctx.beginPath(); ctx.arc(0, 0, radius, 0, TAU); ctx.stroke();
-    ctx.strokeStyle = color; ctx.lineWidth = Math.max(4, radius * 0.065);
-    ctx.beginPath(); ctx.arc(0, 0, radius, 0, TAU); ctx.stroke();
-    ctx.strokeStyle = '#e8fff2'; ctx.lineWidth = Math.max(1.5, radius * 0.018);
-    ctx.setLineDash([Math.max(8, radius * 0.18), Math.max(5, radius * 0.1)]);
-    ctx.beginPath(); ctx.arc(0, 0, radius * 0.88, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
-    for (let i = 0; i < 4; i += 1) {
-      const a = i * Math.PI / 2;
-      ctx.fillStyle = color; ctx.beginPath();
-      ctx.arc(Math.cos(a) * radius, Math.sin(a) * radius, clamp(radius * 0.045, 3, 9), 0, TAU); ctx.fill();
-    }
-    ctx.restore();
-    if (!gate.passed && gate.index === state.gatesPassed && radius > 15) {
-      const distance = Math.round(Math.hypot(gate.x - state.plane.x, gate.z - state.plane.z));
-      const tagX = clamp(point.x, 270, W - 270);
-      const tagY = clamp(point.y - radius * 0.78 - 42, 215, H - 210);
-      panel(tagX - 112, tagY - 23, 224, 46, color, 0.94);
-      label('THERMAL ' + String(gate.index + 1).padStart(2, '0') + '  ·  ' + distance + 'M',
-        tagX, tagY - 7, 16, color, 'center');
-      label(gate.index === state.gatesPassed ? 'SOLAR +30  /  HEAT -18' : 'STANDBY',
-        tagX, tagY + 12, 12, PALETTE.text, 'center');
-    }
-  }
-
-  function drawRaider(raider, cam, time) {
-    if (!raider.active || raider.destroyed) return;
-    const point = project(raider.x, raider.y, raider.z, cam);
-    if (!point) return;
-    const s = clamp(point.scale * 1.8, 0.65, 2.3);
-    ctx.save(); ctx.translate(point.x, point.y); ctx.scale(s, s);
-    const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 42);
-    glow.addColorStop(0, 'rgba(239,91,103,0.35)'); glow.addColorStop(1, 'rgba(239,91,103,0)');
-    ctx.fillStyle = glow; ctx.fillRect(-42, -42, 84, 84);
-    ctx.strokeStyle = PALETTE.raiderDark; ctx.lineWidth = 3;
-    for (const [x, y] of [[-19,-9],[19,-9],[-19,9],[19,9]]) {
-      ctx.beginPath(); ctx.ellipse(x, y, 10, 3, time * 9, 0, TAU); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(x * 0.4, y * 0.4); ctx.lineTo(x, y); ctx.stroke();
-    }
+  function drawRaider(cam, state, time) {
+    const r = state.raider;
+    if (!r.active || r.destroyed) return;
+    const p = project(r.x, r.y, r.z, cam);
+    if (!p || p.depth > 600) return;
+    const s = p.scale * 0.08;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.scale(s, s);
+    const bob = Math.sin(time * 4) * 3;
+    ctx.fillStyle = PALETTE.raiderDark;
+    ctx.beginPath(); ctx.moveTo(0, -30 + bob); ctx.lineTo(40, 0 + bob); ctx.lineTo(0, 30 + bob); ctx.lineTo(-40, 0 + bob); ctx.closePath(); ctx.fill();
     ctx.fillStyle = PALETTE.raider;
-    ctx.beginPath(); ctx.moveTo(0,-14); ctx.lineTo(14,0); ctx.lineTo(0,14); ctx.lineTo(-14,0); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#ffdf7a'; ctx.beginPath(); ctx.arc(0, 0, 4 + Math.sin(time * 7), 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(0, -22 + bob); ctx.lineTo(30, 0 + bob); ctx.lineTo(0, 22 + bob); ctx.lineTo(-30, 0 + bob); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffdddd';
+    ctx.beginPath(); ctx.arc(0, 0 + bob, 8, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#ff3355';
+    ctx.beginPath(); ctx.arc(-50, 0 + bob, 6, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(50, 0 + bob, 6, 0, TAU); ctx.fill();
+    const blink = Math.sin(time * 8) > 0 ? 1 : 0.2;
+    ctx.globalAlpha = blink;
+    ctx.fillStyle = '#ff0000';
+    ctx.beginPath(); ctx.arc(0, -35 + bob, 4, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 1;
     ctx.restore();
-    const width = clamp(94 * s, 70, 170);
-    panel(point.x - width / 2, point.y - 42 * s, width, 14, PALETTE.raiderDark, 0.86);
-    ctx.fillStyle = PALETTE.raider; ctx.fillRect(point.x - width / 2 + 2, point.y - 42 * s + 2,
-      (width - 4) * clamp(raider.hp / RAIDER.maxHp, 0, 1), 10);
-    label('RAIDER  ' + Math.max(0, Math.round(raider.hp)) + ' HP', point.x, point.y - 42 * s - 13,
-      15, '#ff9a9a', 'center');
+    const hpFrac = r.hp / RAIDER.maxHp;
+    const barW = 60 * s;
+    ctx.fillStyle = '#220811';
+    ctx.fillRect(p.x - barW / 2, p.y - 50 * s, barW, 6 * s);
+    ctx.fillStyle = hpFrac > 0.5 ? PALETTE.raider : PALETTE.warning;
+    ctx.fillRect(p.x - barW / 2, p.y - 50 * s, barW * hpFrac, 6 * s);
+    label('RAIDER', p.x, p.y - 62 * s, Math.max(9, 12 * s), PALETTE.raider, 'center');
   }
 
-  function drawTracers(tracers, cam) {
-    for (const tracer of tracers) {
-      const a = project(tracer.x, tracer.y, tracer.z, cam);
-      const b = project(tracer.tx, tracer.ty, tracer.tz, cam);
-      if (!a || !b) continue;
-      ctx.save(); ctx.globalAlpha = clamp(tracer.life / tracer.maxLife, 0, 1);
-      ctx.strokeStyle = tracer.friendly ? PALETTE.gate : PALETTE.tracer;
-      ctx.lineWidth = tracer.friendly ? 4 : 3;
-      ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 10;
-      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-      ctx.restore();
+  function drawTracers(cam, state) {
+    for (const t of state.tracers) {
+      const p1 = project(t.x, t.y, t.z, cam);
+      const p2 = project(t.tx, t.ty, t.tz, cam);
+      if (!p1 || !p2) continue;
+      ctx.globalAlpha = clamp(t.life / t.maxLife, 0, 1);
+      ctx.strokeStyle = t.friendly ? PALETTE.hudCool : PALETTE.tracer;
+      ctx.lineWidth = t.friendly ? 2 : 3;
+      ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
     }
+    ctx.globalAlpha = 1;
   }
 
-  function drawParticles(particles, cam) {
-    for (const particle of particles) {
-      const point = project(particle.x, particle.y, particle.z, cam);
-      if (!point) continue;
-      const alpha = clamp(particle.life / particle.maxLife, 0, 1);
-      ctx.save(); ctx.globalAlpha = alpha;
-      ctx.fillStyle = particle.kind === 'fire' ? '#ff7b42' : particle.kind === 'smoke' ? PALETTE.smoke :
-        particle.kind === 'vent' ? '#d9f4ef' : PALETTE.gate;
-      ctx.beginPath(); ctx.arc(point.x, point.y, clamp(point.scale * (particle.kind === 'vent' ? 2 : 1.1), 1, 14), 0, TAU); ctx.fill();
-      ctx.restore();
+  function drawDamageNumbers(cam, state) {
+    for (const d of state.damageNumbers) {
+      const p = project(d.x, d.y, d.z, cam);
+      if (!p) continue;
+      const alpha = clamp(d.life / d.maxLife, 0, 1);
+      const rise = (1 - alpha) * 40;
+      ctx.globalAlpha = alpha;
+      const col = d.kind === 'hit' ? PALETTE.warning : d.kind === 'gate' ? PALETTE.good : PALETTE.hud;
+      label((d.amount > 0 ? '+' : '') + d.amount, p.x, p.y - rise, Math.max(14, 22 * p.scale * 0.06), col, 'center');
     }
+    ctx.globalAlpha = 1;
   }
 
-  function drawDamageNumbers(numbers, cam) {
-    for (const number of numbers) {
-      const point = project(number.x, number.y, number.z, cam);
-      if (!point) continue;
-      ctx.save(); ctx.globalAlpha = clamp(number.life / number.maxLife, 0, 1);
-      ctx.font = 'bold 27px ' + MONO; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.lineWidth = 5; ctx.strokeStyle = PALETTE.panel;
-      const text = '-' + number.amount;
-      ctx.strokeText(text, point.x, point.y);
-      ctx.fillStyle = number.kind === 'hit' ? PALETTE.gate : PALETTE.warning;
-      ctx.fillText(text, point.x, point.y); ctx.restore();
-    }
-  }
-
-  function drawAircraft(state, time) {
+  function drawPlane(cam, state, time) {
     const p = state.plane;
-    const px = W / 2 + p.roll * 22;
-    const py = H * 0.665 + p.pitch * 45;
-    ctx.save(); ctx.translate(px, py); ctx.rotate(-p.roll * 0.24); ctx.scale(1.08, 1.08);
-    if (p.onGround) {
-      ctx.fillStyle = 'rgba(63,38,45,0.28)'; ctx.beginPath(); ctx.ellipse(0, 112, 142, 15, 0, 0, TAU); ctx.fill();
-    }
-    // Wingtip vapor and the broad solar wing make the chase aircraft readable.
-    ctx.strokeStyle = 'rgba(255,244,214,0.35)'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(-188, 12); ctx.lineTo(-245, 28); ctx.moveTo(188, 12); ctx.lineTo(245, 28); ctx.stroke();
-    ctx.fillStyle = '#6e3e46';
-    ctx.beginPath(); ctx.moveTo(-18,-28); ctx.lineTo(-190,4); ctx.lineTo(-198,25);
-    ctx.lineTo(-42,31); ctx.lineTo(0,17); ctx.lineTo(42,31); ctx.lineTo(198,25);
-    ctx.lineTo(190,4); ctx.lineTo(18,-28); ctx.closePath(); ctx.fill();
-    const wing = ctx.createLinearGradient(0, -30, 0, 32);
-    wing.addColorStop(0, '#fff1d2'); wing.addColorStop(0.55, PALETTE.wing); wing.addColorStop(1, '#c88f72');
-    ctx.fillStyle = wing;
-    ctx.beginPath(); ctx.moveTo(-16,-30); ctx.lineTo(-184,2); ctx.lineTo(-190,17);
-    ctx.lineTo(-40,22); ctx.lineTo(0,10); ctx.lineTo(40,22); ctx.lineTo(190,17);
-    ctx.lineTo(184,2); ctx.lineTo(16,-30); ctx.closePath(); ctx.fill();
-    // Blue photovoltaic cells with fine bus lines, original aircraft livery.
-    for (const side of [-1, 1]) {
-      ctx.fillStyle = PALETTE.solar;
-      ctx.beginPath(); ctx.moveTo(side * 42, -12); ctx.lineTo(side * 164, 5);
-      ctx.lineTo(side * 167, 14); ctx.lineTo(side * 45, 10); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = PALETTE.solarLight; ctx.lineWidth = 1;
-      for (let i = 0; i < 6; i += 1) {
-        const x = side * (55 + i * 19);
-        ctx.beginPath(); ctx.moveTo(x, -7 + i * 1.8); ctx.lineTo(x + side * 3, 11); ctx.stroke();
-      }
-      ctx.beginPath(); ctx.moveTo(side * 45, 0); ctx.lineTo(side * 165, 10); ctx.stroke();
-      ctx.fillStyle = PALETTE.plane;
-      ctx.beginPath(); ctx.moveTo(side * 174, 3); ctx.lineTo(side * 190, 5);
-      ctx.lineTo(side * 190, 17); ctx.lineTo(side * 169, 14); ctx.closePath(); ctx.fill();
-    }
-    // Twin nacelles and spinning propeller discs.
-    for (const side of [-1, 1]) {
-      ctx.fillStyle = '#354b58'; ctx.beginPath(); ctx.ellipse(side * 82, 3, 15, 28, side * 0.08, 0, TAU); ctx.fill();
-      ctx.fillStyle = '#e9d7b8'; ctx.beginPath(); ctx.ellipse(side * 82, -3, 11, 22, side * 0.08, 0, TAU); ctx.fill();
-      ctx.fillStyle = PALETTE.planeDark; ctx.beginPath(); ctx.ellipse(side * 82, -18, 8, 9, 0, 0, TAU); ctx.fill();
-      ctx.strokeStyle = 'rgba(41, 60, 72,0.65)'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.ellipse(side * 82, -20, 21, 7, time * 9, 0, TAU); ctx.stroke();
-      ctx.strokeStyle = '#6d5150'; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(side * 28, 38); ctx.lineTo(side * 94, 20); ctx.stroke();
-    }
-    // Tailplane, fin, fuselage and glazed cockpit.
-    ctx.fillStyle = '#6e3e46';
-    ctx.beginPath(); ctx.moveTo(-15,54); ctx.lineTo(-78,72); ctx.lineTo(-82,84);
-    ctx.lineTo(0,78); ctx.lineTo(82,84); ctx.lineTo(78,72); ctx.lineTo(15,54); ctx.closePath(); ctx.fill();
+    const px = W / 2;
+    const py = H * 0.58 + p.pitch * 50;
+    const roll = p.roll;
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(roll * 0.3);
+    const bob = Math.sin(time * 2.5) * 1.5;
+    ctx.translate(0, bob);
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.beginPath(); ctx.ellipse(0, 95, 90, 12, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = PALETTE.planeDark;
+    ctx.beginPath(); ctx.moveTo(-14, 51); ctx.lineTo(-85, 68); ctx.lineTo(-87, 76);
+    ctx.lineTo(0, 71); ctx.lineTo(87, 76); ctx.lineTo(85, 68); ctx.lineTo(14, 51); ctx.closePath(); ctx.fill();
     ctx.fillStyle = PALETTE.wing;
-    ctx.beginPath(); ctx.moveTo(-14,51); ctx.lineTo(-75,68); ctx.lineTo(-77,76);
-    ctx.lineTo(0,71); ctx.lineTo(77,76); ctx.lineTo(75,68); ctx.lineTo(14,51); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-12, 53); ctx.lineTo(-80, 67); ctx.lineTo(-82, 72);
+    ctx.lineTo(0, 68); ctx.lineTo(82, 72); ctx.lineTo(80, 67); ctx.lineTo(12, 53); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#cc3311';
+    ctx.fillRect(-80, 68, 20, 4); ctx.fillRect(60, 68, 20, 4);
     const body = ctx.createLinearGradient(-25, 0, 25, 0);
     body.addColorStop(0, PALETTE.planeDark); body.addColorStop(0.35, PALETTE.plane);
-    body.addColorStop(0.62, PALETTE.planeLight); body.addColorStop(1, '#a94f49');
-    ctx.fillStyle = '#293f4d';
-    ctx.beginPath(); ctx.moveTo(0,-116); ctx.lineTo(20,-65); ctx.lineTo(26,38);
-    ctx.lineTo(16,91); ctx.lineTo(-16,91); ctx.lineTo(-26,38); ctx.lineTo(-20,-65); ctx.closePath(); ctx.fill();
+    body.addColorStop(0.62, PALETTE.planeLight); body.addColorStop(1, '#cc4422');
+    ctx.fillStyle = '#1a2a3a';
+    ctx.beginPath(); ctx.moveTo(0, -116); ctx.lineTo(20, -65); ctx.lineTo(26, 38);
+    ctx.lineTo(16, 91); ctx.lineTo(-16, 91); ctx.lineTo(-26, 38); ctx.lineTo(-20, -65); ctx.closePath(); ctx.fill();
     ctx.fillStyle = body;
-    ctx.beginPath(); ctx.moveTo(0,-110); ctx.lineTo(17,-62); ctx.lineTo(22,36);
-    ctx.lineTo(13,85); ctx.lineTo(-13,85); ctx.lineTo(-22,36); ctx.lineTo(-17,-62); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(0, -110); ctx.lineTo(17, -62); ctx.lineTo(22, 36);
+    ctx.lineTo(13, 85); ctx.lineTo(-13, 85); ctx.lineTo(-22, 36); ctx.lineTo(-17, -62); ctx.closePath(); ctx.fill();
     ctx.fillStyle = PALETTE.glass;
-    ctx.beginPath(); ctx.moveTo(0,-88); ctx.lineTo(13,-60); ctx.lineTo(12,-35);
-    ctx.lineTo(-12,-35); ctx.lineTo(-13,-60); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#4b9eaa';
-    ctx.beginPath(); ctx.moveTo(1,-84); ctx.lineTo(11,-59); ctx.lineTo(10,-39); ctx.lineTo(1,-40); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = '#fff7df'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(0,-83); ctx.lineTo(0,-36); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, -88); ctx.lineTo(13, -60); ctx.lineTo(12, -35);
+    ctx.lineTo(-12, -35); ctx.lineTo(-13, -60); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#3a7a9a';
+    ctx.beginPath(); ctx.moveTo(1, -84); ctx.lineTo(11, -59); ctx.lineTo(10, -39); ctx.lineTo(1, -40); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, -83); ctx.lineTo(0, -36); ctx.stroke();
     ctx.fillStyle = '#fff0d0'; ctx.fillRect(-13, 10, 26, 8); ctx.fillRect(-4, 0, 8, 28);
     ctx.fillStyle = PALETTE.planeDark;
-    ctx.beginPath(); ctx.moveTo(-10,84); ctx.lineTo(-6,40); ctx.lineTo(0,10);
-    ctx.lineTo(6,40); ctx.lineTo(10,84); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#f7b47f';
-    ctx.beginPath(); ctx.moveTo(0,14); ctx.lineTo(6,42); ctx.lineTo(6,76); ctx.lineTo(0,83); ctx.closePath(); ctx.fill();
-    label('SL-09', 0, 94, 11, '#fff0d0', 'center');
-    if (p.onGround) {
-      ctx.strokeStyle = '#3c4650'; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.moveTo(-15,72); ctx.lineTo(-22,105); ctx.moveTo(15,72); ctx.lineTo(22,105); ctx.stroke();
-      ctx.fillStyle = '#252f38';
-      for (const x of [-22, 22]) { ctx.beginPath(); ctx.arc(x, 106, 7, 0, TAU); ctx.fill(); }
+    ctx.beginPath(); ctx.moveTo(-10, 84); ctx.lineTo(-6, 40); ctx.lineTo(0, 10);
+    ctx.lineTo(6, 40); ctx.lineTo(10, 84); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ff8844';
+    ctx.beginPath(); ctx.moveTo(0, 14); ctx.lineTo(6, 42); ctx.lineTo(6, 76); ctx.lineTo(0, 83); ctx.closePath(); ctx.fill();
+    label('AC-07', 0, 94, 11, '#fff0d0', 'center');
+    ctx.strokeStyle = '#888888'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(-18, 88); ctx.lineTo(-30, 108); ctx.moveTo(18, 88); ctx.lineTo(30, 108); ctx.stroke();
+    ctx.fillStyle = '#333333';
+    ctx.beginPath(); ctx.ellipse(-32, 110, 14, 5, 0, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(32, 110, 14, 5, 0, 0, TAU); ctx.fill();
+    const blinkL = Math.sin(time * 5) > 0 ? 1 : 0.3;
+    const blinkR = Math.sin(time * 5 + Math.PI) > 0 ? 1 : 0.3;
+    ctx.globalAlpha = blinkL; ctx.fillStyle = '#ff3333';
+    ctx.beginPath(); ctx.arc(-200, 17, 5, 0, TAU); ctx.fill();
+    ctx.globalAlpha = blinkR; ctx.fillStyle = '#33ff66';
+    ctx.beginPath(); ctx.arc(200, 17, 5, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#ffffcc';
+    ctx.beginPath(); ctx.arc(0, -115, 4, 0, TAU); ctx.fill();
+    const landing = p.onGround || (p.y - terrainHeightAt(p.x, p.z) < 15);
+    if (landing) {
+      const lg = ctx.createRadialGradient(0, -120, 2, 0, -120, 120);
+      lg.addColorStop(0, 'rgba(255,255,200,0.25)'); lg.addColorStop(1, 'transparent');
+      ctx.fillStyle = lg;
+      ctx.beginPath(); ctx.moveTo(0, -120); ctx.lineTo(-80, 200); ctx.lineTo(80, 200); ctx.closePath(); ctx.fill();
     }
-    const blink = Math.sin(time * 5) > 0 ? 1 : 0.35;
-    ctx.globalAlpha = blink; ctx.fillStyle = '#ff6b6b'; ctx.beginPath(); ctx.arc(-190, 17, 5, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#63f3d4'; ctx.beginPath(); ctx.arc(190, 17, 5, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
     if (p.hull < 60) {
-      ctx.globalAlpha = 0.45; ctx.fillStyle = '#5d5150';
-      for (let i = 0; i < 4; i += 1) {
-        ctx.beginPath(); ctx.arc(20 + i * 9, 88 + i * 10 + Math.sin(time * 2 + i) * 3, 8 + i * 2, 0, TAU); ctx.fill();
+      ctx.globalAlpha = 0.5; ctx.fillStyle = '#556677';
+      for (let i = 0; i < 5; i += 1) {
+        ctx.beginPath(); ctx.arc(20 + i * 9, 88 + i * 12 + Math.sin(time * 2 + i) * 4, 8 + i * 3, 0, TAU); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+    if (p.heat > 70) {
+      ctx.globalAlpha = 0.6;
+      ctx.fillStyle = '#ff6622';
+      for (let i = 0; i < 3; i += 1) {
+        ctx.beginPath(); ctx.arc(-10 + i * 10, 90 + Math.sin(time * 5 + i) * 5, 5, 0, TAU); ctx.fill();
       }
       ctx.globalAlpha = 1;
     }
     if (state.ventTimer > 0) {
-      ctx.strokeStyle = 'rgba(217,244,239,0.85)'; ctx.lineWidth = 5;
-      ctx.beginPath(); ctx.moveTo(-22, 44); ctx.lineTo(-65, 78); ctx.moveTo(22, 44); ctx.lineTo(65, 78); ctx.stroke();
+      ctx.strokeStyle = 'rgba(200,230,255,0.9)'; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(-22, 44); ctx.lineTo(-70, 82); ctx.moveTo(22, 44); ctx.lineTo(70, 82); ctx.stroke();
+    }
+    if (p.throttle > 0.1) {
+      const ex = 0, ey = 95;
+      const flick = 0.7 + 0.3 * Math.abs(Math.sin(time * 17));
+      ctx.globalAlpha = 0.7 * flick;
+      const eg = ctx.createRadialGradient(ex, ey, 2, ex, ey, 20 * p.throttle);
+      eg.addColorStop(0, '#aaddff'); eg.addColorStop(1, 'transparent');
+      ctx.fillStyle = eg;
+      ctx.beginPath(); ctx.arc(ex, ey, 20 * p.throttle * flick, 0, TAU); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+  }
+
+  function drawSnow(cam, state, time) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,255,255,0.6)';
+    for (let i = 0; i < 60; i += 1) {
+      const sx = ((i * 173 + time * 30 * (1 + (i % 3))) % (W + 100)) - 50;
+      const sy = ((i * 97 + time * 50 * (1 + (i % 2))) % (H + 100)) - 50;
+      const sr = 1 + (i % 3);
+      ctx.globalAlpha = 0.3 + (i % 5) * 0.1;
+      ctx.beginPath(); ctx.arc(sx, sy, sr, 0, TAU); ctx.fill();
     }
     ctx.restore();
   }
 
   function drawBar(x, y, w, fraction, name, value, color) {
-    label(name, x, y - 12, 15, PALETTE.textDim);
-    label(value, x + w, y - 12, 16, color, 'right');
-    ctx.fillStyle = '#081c29'; ctx.fillRect(x, y, w, 14);
+    label(name, x, y - 12, 14, PALETTE.textDim);
+    label(value, x + w, y - 12, 15, color, 'right');
+    ctx.fillStyle = '#081420'; ctx.fillRect(x, y, w, 14);
     ctx.fillStyle = color; ctx.fillRect(x + 2, y + 2, (w - 4) * clamp(fraction, 0, 1), 10);
     ctx.strokeStyle = PALETTE.panelEdge; ctx.lineWidth = 1; ctx.strokeRect(x, y, w, 14);
   }
 
-  function drawGauge(x, y, name, value, unit, fraction, color) {
-    panel(x, y, 224, 174, PALETTE.panelEdge, 0.92);
-    label(name, x + 18, y + 23, 15, PALETTE.textDim);
-    const cx = x + 112, cy = y + 83, radius = 48;
-    ctx.strokeStyle = '#39515b'; ctx.lineWidth = 9;
+  function drawAnalogGauge(cx, cy, radius, name, value, unit, fraction, color, sublabel) {
+    ctx.save();
+    ctx.fillStyle = '#0a1420';
+    ctx.strokeStyle = PALETTE.panelEdge; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(cx, cy, radius + 4, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#2a3a4a'; ctx.lineWidth = 6;
     ctx.beginPath(); ctx.arc(cx, cy, radius, Math.PI * 0.75, Math.PI * 2.25); ctx.stroke();
-    ctx.strokeStyle = color; ctx.lineWidth = 5;
+    ctx.strokeStyle = color; ctx.lineWidth = 4;
     ctx.beginPath(); ctx.arc(cx, cy, radius, Math.PI * 0.75, Math.PI * (0.75 + 1.5 * clamp(fraction, 0, 1))); ctx.stroke();
-    for (let i = 0; i <= 8; i += 1) {
-      const a = Math.PI * (0.75 + i * 0.1875);
-      ctx.strokeStyle = PALETTE.textDim; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * 37, cy + Math.sin(a) * 37);
-      ctx.lineTo(cx + Math.cos(a) * 44, cy + Math.sin(a) * 44); ctx.stroke();
+    for (let i = 0; i <= 10; i += 1) {
+      const a = Math.PI * (0.75 + i * 0.15);
+      const major = i % 5 === 0;
+      ctx.strokeStyle = major ? PALETTE.text : PALETTE.textDim;
+      ctx.lineWidth = major ? 2 : 1;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * (radius - (major ? 12 : 8)), cy + Math.sin(a) * (radius - (major ? 12 : 8)));
+      ctx.lineTo(cx + Math.cos(a) * (radius - 2), cy + Math.sin(a) * (radius - 2));
+      ctx.stroke();
     }
     const needle = Math.PI * (0.75 + 1.5 * clamp(fraction, 0, 1));
-    ctx.strokeStyle = PALETTE.text; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(needle) * 34, cy + Math.sin(needle) * 34); ctx.stroke();
+    ctx.strokeStyle = '#ff4400'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(cx - Math.cos(needle) * 8, cy - Math.sin(needle) * 8);
+    ctx.lineTo(cx + Math.cos(needle) * (radius - 10), cy + Math.sin(needle) * (radius - 10)); ctx.stroke();
     ctx.fillStyle = color; ctx.beginPath(); ctx.arc(cx, cy, 5, 0, TAU); ctx.fill();
-    label(String(value), cx, y + 145, 28, PALETTE.text, 'center');
-    label(unit, x + 202, y + 147, 14, color, 'right');
+    ctx.fillStyle = '#1a2a3a'; ctx.beginPath(); ctx.arc(cx, cy, 3, 0, TAU); ctx.fill();
+    label(name, cx, cy - radius - 14, 12, PALETTE.textDim, 'center');
+    label(String(value), cx, cy + radius * 0.5, 20, PALETTE.text, 'center');
+    label(unit, cx, cy + radius * 0.5 + 18, 11, color, 'center');
+    if (sublabel) label(sublabel, cx, cy + radius + 16, 10, PALETTE.textDim, 'center');
+    ctx.restore();
   }
 
-  function drawHud(state, screen) {
+  function drawAttitudeIndicator(cx, cy, radius, pitch, roll) {
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, radius, 0, TAU); ctx.clip();
+    ctx.fillStyle = '#1a3a5a'; ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(-roll * 0.5);
+    ctx.translate(0, pitch * 80);
+    ctx.fillStyle = '#5a3a1a';
+    ctx.fillRect(-radius * 2, 0, radius * 4, radius * 2);
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(-radius * 2, 0); ctx.lineTo(radius * 2, 0); ctx.stroke();
+    for (let i = -2; i <= 2; i += 1) {
+      if (i === 0) continue;
+      const y = i * 20;
+      ctx.beginPath(); ctx.moveTo(-15, y); ctx.lineTo(15, y); ctx.stroke();
+    }
+    ctx.restore();
+    ctx.strokeStyle = '#ffcc00'; ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(cx - radius * 0.6, cy); ctx.lineTo(cx - radius * 0.2, cy);
+    ctx.lineTo(cx - radius * 0.1, cy + 8); ctx.lineTo(cx + radius * 0.1, cy + 8);
+    ctx.lineTo(cx + radius * 0.2, cy); ctx.lineTo(cx + radius * 0.6, cy);
+    ctx.stroke();
+    ctx.restore();
+    ctx.strokeStyle = PALETTE.panelEdge; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(cx, cy, radius + 2, 0, TAU); ctx.stroke();
+    label('ATTITUDE', cx, cy - radius - 14, 12, PALETTE.textDim, 'center');
+  }
+
+  function drawMinimap(x, y, size, state) {
+    panel(x, y, size, size, PALETTE.panelEdge, 0.92);
+    const cx = x + size / 2;
+    const cy = y + size / 2;
+    const range = 800;
+    const scale = (size - 20) / (range * 2);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x + 4, y + 4, size - 8, size - 8); ctx.clip();
+    ctx.fillStyle = '#0a1a2a'; ctx.fillRect(x, y, size, size);
+    ctx.strokeStyle = '#1a3a5a'; ctx.lineWidth = 1;
+    for (let i = 1; i < 4; i += 1) {
+      ctx.beginPath(); ctx.arc(cx, cy, (size / 2 - 10) * (i / 4), 0, TAU); ctx.stroke();
+    }
+    ctx.beginPath(); ctx.moveTo(cx, y + 4); ctx.lineTo(cx, y + size - 4); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + 4, cy); ctx.lineTo(x + size - 4, cy); ctx.stroke();
+    const p = state.plane;
+    for (const gate of state.gates) {
+      if (gate.passed) continue;
+      const gx = cx + (gate.x - p.x) * scale;
+      const gy = cy + (gate.z - p.z) * scale;
+      if (gx < x || gx > x + size || gy < y || gy > y + size) continue;
+      ctx.fillStyle = PALETTE.gate;
+      ctx.beginPath(); ctx.arc(gx, gy, 4, 0, TAU); ctx.fill();
+    }
+    const fr = MISSION.finishRunway;
+    const fx = cx + (0 - p.x) * scale;
+    const fy = cy + ((fr.start + fr.end) / 2 - p.z) * scale;
+    if (fx >= x && fx <= x + size && fy >= y && fy <= y + size) {
+      ctx.fillStyle = PALETTE.runwayEdge;
+      ctx.fillRect(fx - 3, fy - 8, 6, 16);
+    }
+    if (state.raider.active && !state.raider.destroyed) {
+      const rx = cx + (state.raider.x - p.x) * scale;
+      const ry = cy + (state.raider.z - p.z) * scale;
+      if (rx >= x && rx <= x + size && ry >= y && ry <= y + size) {
+        ctx.fillStyle = PALETTE.raider;
+        ctx.beginPath(); ctx.arc(rx, ry, 4, 0, TAU); ctx.fill();
+      }
+    }
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(-p.heading);
+    ctx.fillStyle = PALETTE.planeLight;
+    ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(5, 5); ctx.lineTo(0, 2); ctx.lineTo(-5, 5); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    ctx.restore();
+    label('N', cx, y + 12, 11, PALETTE.textDim, 'center');
+    label('TACTICAL', x + size / 2, y + size - 10, 10, PALETTE.textDim, 'center');
+  }
+
+  function drawMessage(state, time) {
+    if (!state.message || state.messageTimer <= 0) return;
+    const alpha = clamp(state.messageTimer / 0.5, 0, 1);
+    const scale = 1 + Math.max(0, state.messageTimer - 1.8) * 0.3;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(W / 2, H * 0.32);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = 'rgba(5,10,25,0.75)';
+    ctx.fillRect(-300, -28, 600, 56);
+    ctx.strokeStyle = PALETTE.hud; ctx.lineWidth = 2;
+    ctx.strokeRect(-300, -28, 600, 56);
+    label(state.message, 0, 0, 28, PALETTE.hud, 'center', FONT);
+    ctx.restore();
+  }
+
+  function drawBigText(state, time) {
+    if (!state.bigText || state.bigTextTimer <= 0) return;
+    const alpha = clamp(state.bigTextTimer / 0.4, 0, 1);
+    const scale = 1 + Math.max(0, state.bigTextTimer - 1.5) * 0.5;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(W / 2, H * 0.42);
+    ctx.scale(scale, scale);
+    ctx.font = 'bold 64px ' + FONT;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 8; ctx.strokeStyle = '#050a18';
+    ctx.strokeText(state.bigText, 0, 0);
+    ctx.fillStyle = state.bigTextColor || PALETTE.hud;
+    ctx.fillText(state.bigText, 0, 0);
+    if (state.bigSubtext) {
+      ctx.font = 'bold 24px ' + MONO;
+      ctx.lineWidth = 4; ctx.strokeStyle = '#050a18';
+      ctx.strokeText(state.bigSubtext, 0, 50);
+      ctx.fillStyle = PALETTE.text;
+      ctx.fillText(state.bigSubtext, 0, 50);
+    }
+    ctx.restore();
+  }
+
+  function drawHud(state, screen, time) {
     const p = state.plane;
     const altitude = Math.max(0, p.y - terrainHeightAt(p.x, p.z));
     const heading = ((p.heading * 180 / Math.PI) % 360 + 360) % 360;
     const directions = ['N','NE','E','SE','S','SW','W','NW'];
     const next = state.gates.find((gate) => !gate.passed);
-    panel(22, 18, 340, 106, PALETTE.panelEdge, 0.94);
-    label('SOLARA // SUNLINE', 40, 43, 24, PALETTE.text, 'left', FONT);
-    label('THERMAL COURIER 09', 40, 68, 15, PALETTE.hud);
-    label('GATES', 40, 99, 15, PALETTE.textDim);
-    label(state.gatesPassed + ' / ' + MISSION.gateCount, 340, 98, 25, PALETTE.text, 'right');
+    const speedKt = Math.round(p.speed * 1.94);
+
+    panel(18, 14, 360, 100, PALETTE.panelEdge, 0.92);
+    label('AURORA // COURIER', 36, 38, 24, PALETTE.text, 'left', FONT);
+    label('ARCTIC NIGHT RUN 07', 36, 62, 14, PALETTE.hudCool);
+    label('GATES', 36, 92, 14, PALETTE.textDim);
+    label(state.gatesPassed + ' / ' + MISSION.gateCount, 356, 91, 24, PALETTE.text, 'right');
     for (let i = 0; i < MISSION.gateCount; i += 1) {
-      ctx.fillStyle = i < state.gatesPassed ? PALETTE.gate : '#49616a';
-      ctx.fillRect(125 + i * 42, 94, 30, 9);
+      ctx.fillStyle = i < state.gatesPassed ? PALETTE.gate : '#2a4a5a';
+      ctx.fillRect(110 + i * 46, 86, 34, 10);
     }
-    panel(W / 2 - 170, 18, 340, 92, PALETTE.panelEdge, 0.94);
-    label('HEADING', W / 2, 37, 14, PALETTE.textDim, 'center');
+
+    panel(W / 2 - 180, 14, 360, 88, PALETTE.panelEdge, 0.92);
+    label('HEADING', W / 2, 32, 13, PALETTE.textDim, 'center');
     label(directions[Math.round(heading / 45) % 8] + '  ' + String(Math.round(heading) % 360).padStart(3, '0') + '°',
-      W / 2, 67, 30, PALETTE.text, 'center');
+      W / 2, 60, 30, PALETTE.text, 'center');
     ctx.strokeStyle = PALETTE.hud; ctx.lineWidth = 2; ctx.beginPath();
     for (let d = -60; d <= 60; d += 15) {
-      const x = W / 2 + d * 1.9; ctx.moveTo(x, 94); ctx.lineTo(x, d === 0 ? 82 : 88);
+      const x = W / 2 + d * 2.1; ctx.moveTo(x, 90); ctx.lineTo(x, d === 0 ? 78 : 84);
     }
     ctx.stroke();
-    panel(W - 322, 18, 300, 106, PALETTE.panelEdge, 0.94);
-    label('TIME LEFT', W - 304, 42, 14, PALETTE.textDim);
-    label('SCORE', W - 40, 42, 14, PALETTE.textDim, 'right');
-    const seconds = Math.max(0, Math.ceil(state.timeLeft));
-    label(Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0'), W - 304, 78, 31,
-      state.timeLeft < 20 ? PALETTE.warning : PALETTE.hud);
-    label(String(state.score).padStart(6, '0'), W - 40, 78, 25, PALETTE.text, 'right');
-    label('SOLAR FLIGHT // OFFLINE', W - 304, 105, 12, PALETTE.textDim);
 
-    drawGauge(22, 184, 'AIRSPEED', Math.round(p.speed * 1.94), 'KT', p.speed / PLANE.maxSpeed, PALETTE.gate);
-    drawGauge(W - 246, 184, 'ALTITUDE', Math.round(altitude * 3.28), 'FT', altitude / 220, PALETTE.hud);
+    panel(W - 378, 14, 360, 100, PALETTE.panelEdge, 0.92);
+    label('TIME LEFT', W - 360, 38, 14, PALETTE.textDim);
+    const tLeft = Math.max(0, state.timeLeft);
+    const tMin = Math.floor(tLeft / 60);
+    const tSec = Math.floor(tLeft % 60);
+    label(tMin + ':' + String(tSec).padStart(2, '0'), W - 360, 68, 32,
+      tLeft < 20 ? PALETTE.warning : PALETTE.text, 'left');
+    label('SCORE', W - 36, 38, 14, PALETTE.textDim, 'right');
+    label(String(state.score).padStart(6, '0'), W - 36, 68, 28, PALETTE.hud, 'right');
 
-    panel(22, 500, 340, 190, PALETTE.panelEdge, 0.94);
-    label('FLIGHT SYSTEMS', 40, 523, 16, PALETTE.hud);
-    drawBar(40, 560, 304, p.battery / PLANE.maxBattery, 'SOLAR RESERVE', Math.round(p.battery) + '%',
-      p.battery < 25 ? PALETTE.warning : PALETTE.gate);
-    drawBar(40, 610, 304, p.heat / PLANE.maxHeat, 'CORE HEAT', Math.round(p.heat) + '%',
-      p.heat > 80 ? PALETTE.warning : PALETTE.hud);
-    drawBar(40, 660, 304, p.hull / PLANE.maxHull, 'HULL', Math.round(p.hull) + '%',
-      p.hull < 45 ? PALETTE.warning : PALETTE.good);
-    label('VENT', 40, 682, 12, PALETTE.textDim);
-    for (let i = 0; i < 3; i += 1) {
-      ctx.fillStyle = i < state.coolant ? PALETTE.gate : '#49616a';
-      ctx.fillRect(92 + i * 25, 675, 17, 10);
+    panel(18, 130, 240, 190, PALETTE.panelEdge, 0.88);
+    label('FLIGHT SYSTEMS', 36, 152, 15, PALETTE.hudCool);
+    drawBar(36, 182, 200, p.battery / PLANE.maxBattery, 'FUEL', Math.round(p.battery) + '%',
+      p.battery < 25 ? PALETTE.warning : PALETTE.good);
+    drawBar(36, 222, 200, p.heat / PLANE.maxHeat, 'ENGINE HEAT', Math.round(p.heat) + '%',
+      p.heat > 75 ? PALETTE.warning : PALETTE.hud);
+    drawBar(36, 262, 200, p.hull / PLANE.maxHull, 'AIRFRAME', Math.round(p.hull) + '%',
+      p.hull < 40 ? PALETTE.warning : PALETTE.hudCool);
+    drawBar(36, 302, 200, (state.ice || 0) / 100, 'ICE BUILDUP', Math.round(state.ice || 0) + '%',
+      (state.ice || 0) > 60 ? PALETTE.iceWarn : PALETTE.ice);
+
+    panel(W - 258, 130, 240, 190, PALETTE.panelEdge, 0.88);
+    label('MISSION // NIGHT RUN', W - 240, 152, 15, PALETTE.hudCool);
+    if (next) {
+      const dist = Math.round(Math.hypot(p.x - next.x, p.z - next.z));
+      label('GATE ' + (next.index + 1) + ' AHEAD', W - 240, 182, 16, PALETTE.gate);
+      label(dist + 'M  //  ' + Math.round(next.y - p.y) + 'M UP', W - 240, 206, 14, PALETTE.textDim);
+    } else {
+      label('LAND AT BASE', W - 240, 182, 16, PALETTE.runwayEdge);
+      const fz = (MISSION.finishRunway.start + MISSION.finishRunway.end) / 2;
+      label(Math.round(Math.hypot(p.x, p.z - fz)) + 'M TO RUNWAY', W - 240, 206, 14, PALETTE.textDim);
+    }
+    label('WIN: 3 GATES + LAND', W - 240, 238, 12, PALETTE.good);
+    label('LOSE: TIME/HULL/TERRAIN', W - 240, 258, 12, PALETTE.warning);
+    if (state.raider.active && !state.raider.destroyed) {
+      label('RAIDER ACTIVE ' + state.raider.hp + 'HP', W - 240, 288, 13, PALETTE.raider);
+    } else if (state.raider.destroyed) {
+      label('RAIDER DOWN +500', W - 240, 288, 13, PALETTE.good);
     }
 
-    panel(W - 362, 500, 340, 190, PALETTE.panelEdge, 0.94);
-    let phase = 'THERMAL RUN';
-    let objective = next ? 'THERMAL ' + String(next.index + 1).padStart(2, '0') + '  ·  ' +
-      Math.round(Math.hypot(next.x - p.x, next.z - p.z)) + 'M' : 'RUNWAY 09  ·  LAND';
-    if (screen === SCREEN_WIN) { phase = 'COMPLETE'; objective = 'SUNLINE DELIVERED'; }
-    else if (screen === SCREEN_OVER) { phase = 'ABORTED'; objective = 'COURIER LOST'; }
-    else if (!next) { phase = 'FINAL APPROACH'; }
-    label('MISSION // ' + phase, W - 344, 523, 15, screen === SCREEN_OVER ? PALETTE.warning : PALETTE.hud);
-    label(objective, W - 344, 553, 20, PALETTE.text);
-    label('WIN  3 GATES + LAND < 132 KT', W - 344, 582, 14, PALETTE.good);
-    label('LOSE  TIME / HULL / TERRAIN', W - 344, 605, 14, '#ffb09f');
-    const raider = state.raider.destroyed ? 'DOWN' : state.raider.active ? 'ACTIVE  ' + Math.round(state.raider.hp) + ' HP' : 'STANDBY';
-    label('RAIDER  //  ' + raider, W - 344, 635, 15,
-      state.raider.active && !state.raider.destroyed ? '#ff9a9a' : PALETTE.textDim);
-    label('E VENT  ·  F FIRE  ·  0.7S RAIDER CYCLE', W - 344, 662, 13, PALETTE.textDim);
-    label('BATTERY +30 / GATE  ·  HEAT -18 / GATE', W - 344, 682, 12, PALETTE.gate);
+    drawMinimap(W - 258, 336, 240, state);
 
-    panel(W / 2 - 260, 674, 520, 30, PALETTE.panelEdge, 0.9);
-    label('W/S THROTTLE  ·  A/D BANK  ·  I/K PITCH  ·  MOUSE STEER', W / 2, 689, 13, PALETTE.text, 'center');
-    if (next && screen === SCREEN_PLAY) {
-      const angle = Math.atan2(next.x - p.x, next.z - p.z) - p.heading;
-      const x = W / 2 + Math.sin(angle) * 190;
-      ctx.save(); ctx.translate(x, 174); ctx.rotate(angle); ctx.fillStyle = PALETTE.gate;
-      ctx.beginPath(); ctx.moveTo(0,-10); ctx.lineTo(9,8); ctx.lineTo(-9,8); ctx.closePath(); ctx.fill(); ctx.restore();
+    const gy = H - 130;
+    const gw = 130;
+    const gap = 12;
+    const totalW = gw * 6 + gap * 5;
+    const gx0 = (W - totalW) / 2;
+    panel(gx0 - 16, gy - 34, totalW + 32, 164, PALETTE.panelEdge, 0.9);
+    drawAnalogGauge(gx0 + gw / 2, gy + 40, 46, 'AIRSPEED', speedKt, 'KT', p.speed / PLANE.maxSpeed,
+      p.speed < PLANE.stallSpeed ? PALETTE.warning : PALETTE.hudCool, p.stall ? 'STALL' : '');
+    drawAttitudeIndicator(gx0 + gw + gap + gw / 2, gy + 40, 46, p.pitch, p.roll);
+    drawAnalogGauge(gx0 + (gw + gap) * 2 + gw / 2, gy + 40, 46, 'ALTITUDE', Math.round(altitude * 3.28), 'FT',
+      altitude / 200, PALETTE.hud, 'AGL');
+    drawAnalogGauge(gx0 + (gw + gap) * 3 + gw / 2, gy + 40, 46, 'HEADING', Math.round(heading) % 360, 'DEG',
+      heading / 360, PALETTE.hudCool, directions[Math.round(heading / 45) % 8]);
+    drawAnalogGauge(gx0 + (gw + gap) * 4 + gw / 2, gy + 40, 46, 'V/S', Math.round(p.vy * 196), 'FPM',
+      clamp((p.vy + 10) / 20, 0, 1), p.vy < -5 ? PALETTE.warning : PALETTE.good, p.vy < 0 ? 'DOWN' : 'UP');
+    drawAnalogGauge(gx0 + (gw + gap) * 5 + gw / 2, gy + 40, 46, 'THROTTLE', Math.round(p.throttle * 100), '%',
+      p.throttle, PALETTE.hud, p.throttle > 0.9 ? 'MAX' : '');
+
+    panel(18, H - 58, W - 36, 40, PALETTE.panelEdge, 0.85);
+    label('W/S THROTTLE  ·  A/D BANK  ·  I/K PITCH  ·  MOUSE STEER  ·  F FIRE  ·  E VENT HEAT  ·  P PAUSE',
+      W / 2, H - 38, 14, PALETTE.textDim, 'center');
+
+    if (screen === SCREEN_PLAY || screen === SCREEN_PAUSED) {
+      if (state.message && state.messageTimer > 0) drawMessage(state, time);
+      if (state.bigText && state.bigTextTimer > 0) drawBigText(state, time);
     }
-    const critical = p.heat > 80 || p.stall;
-    if (state.messageTimer > 0 && state.message && screen === SCREEN_PLAY && !critical) {
-      const warning = p.hull < 35;
-      panel(W / 2 - 250, 128, 500, 36, warning ? PALETTE.warning : PALETTE.gate, 0.95);
-      label(state.message, W / 2, 146, 16, warning ? PALETTE.warning : PALETTE.gate, 'center');
-    }
-    if (critical && screen === SCREEN_PLAY) {
-      panel(W / 2 - 250, 128, 500, 36, PALETTE.warning, 0.96);
-      label(p.stall ? 'STALL // LOWER THE NOSE' : 'HEAT CRITICAL // E TO VENT', W / 2, 146, 16, PALETTE.warning, 'center');
-    }
+
+    if (screen === SCREEN_TITLE) drawTitleOverlay(state, time);
+    if (screen === SCREEN_PAUSED) drawPauseOverlay(state);
+    if (screen === SCREEN_WIN) drawWinOverlay(state, time);
+    if (screen === SCREEN_OVER) drawOverOverlay(state, time);
   }
 
-  function drawOverlay(state, screen, best) {
-    if (screen === SCREEN_TITLE) {
-      panel(W / 2 - 270, 164, 540, 176, PALETTE.hud, 0.95);
-      label('SOLARA', W / 2, 198, 44, PALETTE.text, 'center', FONT);
-      label('SUNLINE COURIER', W / 2, 234, 21, PALETTE.hud, 'center', FONT);
-      label('3 THERMAL GATES  ·  SOLAR + HEAT MANAGEMENT', W / 2, 265, 15, PALETTE.textDim, 'center');
-      label('LAND ON RUNWAY 09 BEFORE SUNSET', W / 2, 288, 15, PALETTE.text, 'center');
-      ctx.fillStyle = PALETTE.hud; ctx.fillRect(W / 2 - 155, 308, 310, 25);
-      label('SPACE / CLICK TO LAUNCH', W / 2, 320, 14, PALETTE.panel, 'center');
-    } else if (screen === SCREEN_WIN) {
-      panel(W / 2 - 285, 150, 570, 194, PALETTE.good, 0.96);
-      label('MISSION COMPLETE  //  RUNWAY 09', W / 2, 176, 16, PALETTE.good, 'center');
-      label('SUNLINE DELIVERED', W / 2, 211, 34, PALETTE.text, 'center', FONT);
-      label('LANDING GRADE  ' + (state.landingGrade || 'A'), W / 2, 248, 23, PALETTE.hud, 'center');
-      label('GATES ' + state.gatesPassed + '/3  ·  HULL ' + Math.round(state.plane.hull) +
-        '%  ·  SCORE ' + state.score, W / 2, 279, 16, PALETTE.text, 'center');
-      label('BEST ' + (best || 0) + '  ·  SPACE / CLICK TO FLY AGAIN', W / 2, 317, 14, PALETTE.textDim, 'center');
-    } else if (screen === SCREEN_OVER) {
-      panel(W / 2 - 270, 158, 540, 166, PALETTE.warning, 0.96);
-      label('MISSION ABORTED', W / 2, 184, 16, PALETTE.warning, 'center');
-      label('COURIER LOST', W / 2, 220, 35, PALETTE.text, 'center', FONT);
-      label(state.message || 'The sunline run could not be completed.', W / 2, 255, 16, PALETTE.text, 'center', FONT);
-      label('GATES ' + state.gatesPassed + '/3  ·  SCORE ' + state.score, W / 2, 282, 15, PALETTE.textDim, 'center');
-      label('SPACE / CLICK TO RETRY', W / 2, 307, 14, PALETTE.warning, 'center');
-    } else if (screen === SCREEN_PAUSED) {
-      panel(W / 2 - 170, 164, 340, 82, PALETTE.hud, 0.95);
-      label('PAUSED', W / 2, 191, 28, PALETTE.text, 'center');
-      label('P / ESC TO RESUME', W / 2, 222, 15, PALETTE.hud, 'center');
-    }
+  function drawTitleOverlay(state, time) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(5,8,24,0.72)'; ctx.fillRect(0, 0, W, H);
+    const pulse = 0.85 + 0.15 * Math.sin(time * 2);
+    ctx.globalAlpha = pulse;
+    label('AURORA COURIER', W / 2, H * 0.32, 72, PALETTE.hudCool, 'center', FONT);
+    ctx.globalAlpha = 1;
+    label('ARCTIC NIGHT RUN', W / 2, H * 0.32 + 56, 28, PALETTE.hud, 'center', FONT);
+    label('Fly the mail run under the northern lights.', W / 2, H * 0.52, 20, PALETTE.text, 'center');
+    label('Clear three beacon gates, manage fuel and engine heat,', W / 2, H * 0.52 + 30, 18, PALETTE.textDim, 'center');
+    label('evade the raider, then land at Kanger Base before fuel runs out.', W / 2, H * 0.52 + 56, 18, PALETTE.textDim, 'center');
+    const blink = Math.sin(time * 3) > -0.3 ? 1 : 0.4;
+    ctx.globalAlpha = blink;
+    label('PRESS SPACE OR CLICK TO START', W / 2, H * 0.75, 26, PALETTE.hud, 'center', FONT);
+    ctx.globalAlpha = 1;
+    label('W/S throttle  ·  A/D bank  ·  I/K pitch  ·  mouse steer  ·  F fire  ·  E vent heat',
+      W / 2, H * 0.85, 15, PALETTE.textDim, 'center');
+    ctx.restore();
   }
 
-  function draw(state, screen, best) {
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = PALETTE.skyTop; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  function drawPauseOverlay(state) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(5,8,24,0.6)'; ctx.fillRect(0, 0, W, H);
+    label('PAUSED', W / 2, H * 0.45, 56, PALETTE.text, 'center', FONT);
+    label('press P or ESC to resume', W / 2, H * 0.45 + 50, 20, PALETTE.textDim, 'center');
+    ctx.restore();
+  }
+
+  function drawWinOverlay(state, time) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(5,20,15,0.78)'; ctx.fillRect(0, 0, W, H);
+    const pulse = 0.9 + 0.1 * Math.sin(time * 3);
+    ctx.globalAlpha = pulse;
+    label('MISSION COMPLETE', W / 2, H * 0.28, 60, PALETTE.good, 'center', FONT);
+    ctx.globalAlpha = 1;
+    label('Kanger Base, runway 27. The mail is through.', W / 2, H * 0.28 + 50, 22, PALETTE.text, 'center');
+    panel(W / 2 - 250, H * 0.48, 500, 180, PALETTE.good, 0.92);
+    label('LANDING GRADE', W / 2, H * 0.48 + 30, 16, PALETTE.textDim, 'center');
+    label(state.landingGrade || 'B', W / 2, H * 0.48 + 80, 64, PALETTE.medal, 'center', FONT);
+    label('SCORE  ' + state.score, W / 2, H * 0.48 + 130, 24, PALETTE.hud, 'center');
+    label('TIME BONUS  +' + (state.timeBonus || 0), W / 2, H * 0.48 + 158, 18, PALETTE.textDim, 'center');
+    const blink = Math.sin(time * 3) > -0.3 ? 1 : 0.4;
+    ctx.globalAlpha = blink;
+    label('PRESS SPACE TO FLY AGAIN', W / 2, H * 0.82, 24, PALETTE.hud, 'center', FONT);
+    ctx.restore();
+  }
+
+  function drawOverOverlay(state, time) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(30,5,10,0.78)'; ctx.fillRect(0, 0, W, H);
+    label(state.overReason || 'MISSION FAILED', W / 2, H * 0.35, 52, PALETTE.warning, 'center', FONT);
+    label('SCORE  ' + state.score, W / 2, H * 0.35 + 60, 28, PALETTE.text, 'center');
+    label('GATES  ' + state.gatesPassed + ' / ' + MISSION.gateCount, W / 2, H * 0.35 + 95, 20, PALETTE.textDim, 'center');
+    const blink = Math.sin(time * 3) > -0.3 ? 1 : 0.4;
+    ctx.globalAlpha = blink;
+    label('PRESS SPACE TO RETRY', W / 2, H * 0.72, 24, PALETTE.hud, 'center', FONT);
+    ctx.restore();
+  }
+
+  function draw(state, screen, best, time) {
+    resize();
+    ctx.save();
     ctx.setTransform(view.scale, 0, 0, view.scale, view.ox, view.oy);
     const cam = cameraFor(state);
-    drawSky(cam, state.elapsed);
-    drawMesas(cam);
-    drawTerrain(cam);
-    drawRunway(cam, MISSION.startRunway);
-    drawRunway(cam, MISSION.finishRunway);
-    drawProps(cam);
-    const gates = state.gates.map((gate) => ({ gate, point: project(gate.x, gate.y, gate.z, cam) }))
-      .filter((item) => item.point).sort((a, b) => b.point.depth - a.point.depth);
-    for (const item of gates) drawThermalGate(item.gate, cam, state);
-    drawRaider(state.raider, cam, state.elapsed);
-    drawTracers(state.tracers, cam);
-    drawParticles(state.particles, cam);
-    drawAircraft(state, state.elapsed);
-    drawDamageNumbers(state.damageNumbers, cam);
-    drawHud(state, screen);
-    drawOverlay(state, screen, best);
+    const t = time || state.elapsed || 0;
+    drawSky(cam, t);
+    drawTerrain(cam, state, t);
+    drawGates(cam, state, t);
+    drawRaider(cam, state, t);
+    drawTracers(cam, state);
+    drawPlane(cam, state, t);
+    drawDamageNumbers(cam, state);
+    drawSnow(cam, state, t);
+    if (screen === SCREEN_PLAY || screen === SCREEN_PAUSED || screen === SCREEN_WIN || screen === SCREEN_OVER) {
+      drawHud(state, screen, t);
+    } else if (screen === SCREEN_TITLE) {
+      drawHud(state, screen, t);
+    }
+    ctx.restore();
   }
 
   resize();
   window.addEventListener('resize', resize);
-  return { draw };
+  return { draw, resize };
 }

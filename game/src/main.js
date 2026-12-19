@@ -55,7 +55,7 @@ function runGame() {
     throttleCommand = 0.24;
     accumulator = 0;
     audio.start();
-    announce('Sunline flight started. Three thermal gates, then runway 09.');
+    announce('Aurora Courier flight started. Three beacon gates, then runway 27 at Kanger Base.');
   }
   function handleEvents(events) {
     if (events & EVENT_GATE) audio.gate();

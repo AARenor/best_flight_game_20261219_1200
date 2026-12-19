@@ -1,5 +1,5 @@
-// Solara flight rules: seeded desert terrain, thermal gates, solar battery,
-// heat venting, a watchable raider and a graded runway recovery. No drawing here.
+// Aurora Courier flight rules: seeded arctic terrain, beacon gates, fuel battery,
+// heat venting, ice buildup, a watchable raider and a graded runway recovery. No drawing here.
 import { MISSION, PLANE, RAIDER } from './config.js';
 import { createNoise } from './random.js';
 
@@ -36,13 +36,14 @@ export function createWorld(random) {
   const noise = createNoise(random);
 
   function terrainHeightAt(x, z) {
-    let h = -10 + noise(z * 0.004 + 11) * 34 + noise(x * 0.006 + z * 0.002 + 37) * 16;
-    h += Math.abs(x) * 0.025 * noise(z * 0.003 + 71);
+    let h = -14 + noise(z * 0.004 + 11) * 42 + noise(x * 0.006 + z * 0.002 + 37) * 22;
+    h += Math.abs(x) * 0.04 * noise(z * 0.003 + 71);
+    h += Math.max(0, noise(x * 0.002 + z * 0.001 + 99) - 0.3) * 80;
     const inStart = z > MISSION.startRunway.start - 35 && z < MISSION.startRunway.end + 35;
     const inFinish = z > MISSION.finishRunway.start - 35 && z < MISSION.finishRunway.end + 35;
     if ((inStart || inFinish) && Math.abs(x) < 100) {
       const blend = clamp((100 - Math.abs(x)) / 55, 0, 1);
-      h = h * (1 - blend) - 6 * blend;
+      h = h * (1 - blend) - 8 * blend;
     }
     return h;
   }
@@ -71,8 +72,16 @@ export function createWorld(random) {
     score: 0, gatesPassed: 0, elapsed: 0, timeLeft: MISSION.timeLimit,
     screen: SCREEN_TITLE, events: 0, message: '', messageTimer: 0,
     coolant: 3, ventTimer: 0, fireCooldown: 0,
-    landed: false, landingGrade: '',
+    landed: false, landingGrade: '', timeBonus: 0, overReason: '',
+    ice: 0, bigText: '', bigTextTimer: 0, bigTextColor: '', bigSubtext: '',
   };
+
+  function bigText(text, subtext, color, seconds = 2.2) {
+    state.bigText = text;
+    state.bigSubtext = subtext || '';
+    state.bigTextColor = color || '';
+    state.bigTextTimer = seconds;
+  }
 
   function message(text, seconds = 2) {
     state.message = text;
@@ -91,7 +100,8 @@ export function createWorld(random) {
     state.score = 0; state.gatesPassed = 0; state.elapsed = 0; state.timeLeft = MISSION.timeLimit;
     state.screen = SCREEN_TITLE; state.events = 0; state.message = ''; state.messageTimer = 0;
     state.coolant = 3; state.ventTimer = 0; state.fireCooldown = 0;
-    state.landed = false; state.landingGrade = '';
+    state.landed = false; state.landingGrade = ''; state.timeBonus = 0; state.overReason = '';
+    state.ice = 0; state.bigText = ''; state.bigTextTimer = 0; state.bigTextColor = ''; state.bigSubtext = '';
   }
 
   function spawnParticles(x, y, z, count, kind) {
@@ -111,7 +121,9 @@ export function createWorld(random) {
     plane.crashed = true;
     state.screen = SCREEN_OVER;
     state.events |= EVENT_CRASH;
+    if (!state.overReason) state.overReason = text.split('//')[1] ? text.split('//')[1].trim() : 'AIRFRAME LOST';
     message(text, 4);
+    bigText('MAYDAY', state.overReason, '#ff4444', 3.0);
     spawnParticles(plane.x, plane.y, plane.z, 34, 'fire');
   }
 
@@ -123,17 +135,32 @@ export function createWorld(random) {
     state.fireCooldown = Math.max(0, state.fireCooldown - dt);
     state.ventTimer = Math.max(0, state.ventTimer - dt);
     if (state.messageTimer > 0) state.messageTimer -= dt;
+    if (state.bigTextTimer > 0) state.bigTextTimer -= dt;
 
     const p = plane;
+
+    // Ice builds up at altitude in the arctic night; venting or descending clears it.
+    if (!harmless && !p.onGround) {
+      const alt = p.y - terrainHeightAt(p.x, p.z);
+      if (alt > 60) state.ice = clamp(state.ice + dt * 1.8, 0, 100);
+      else state.ice = clamp(state.ice - dt * 4, 0, 100);
+      if (state.ventTimer > 0) state.ice = clamp(state.ice - dt * 30, 0, 100);
+      if (state.ice > 70) {
+        p.speed *= 1 - dt * 0.15;
+        p.hull = Math.max(0, p.hull - dt * 1.5);
+        if (state.messageTimer <= 0) message('ICE CRITICAL // DESCEND OR VENT', 1.5);
+      }
+    }
+
     const throttleTarget = clamp(Number.isFinite(controls.throttle) ? controls.throttle : p.throttle, 0, 1);
     p.throttle += (throttleTarget - p.throttle) * Math.min(1, dt * 4);
     const pitchCommand = clamp(controls.pitch || 0, -1, 1);
     const rollCommand = clamp(controls.roll || 0, -1, 1);
 
-    // Solar reserve drains under power; gates are the meaningful refill opportunity.
+    // Fuel reserve drains under power; gates are the meaningful refill opportunity.
     if (!harmless) {
-      const solarGain = p.throttle < 0.5 ? 0.18 : 0;
-      p.battery = clamp(p.battery + (solarGain - 0.12 - p.throttle * 0.55) * dt, 0, PLANE.maxBattery);
+      const fuelGain = p.throttle < 0.5 ? 0.18 : 0;
+      p.battery = clamp(p.battery + (fuelGain - 0.12 - p.throttle * 0.55) * dt, 0, PLANE.maxBattery);
       const cooling = 2.5 + (1 - p.throttle) * 3 + (state.ventTimer > 0 ? 15 : 0);
       p.heat = clamp(p.heat + (p.throttle * 7 + p.speed * 0.018 - cooling) * dt, 0, PLANE.maxHeat);
       if (p.heat > 90) {
@@ -203,7 +230,7 @@ export function createWorld(random) {
 
     if (!harmless && p.hull <= 0 && !p.crashed) crash('COURIER LOST // HULL FAILURE');
 
-    // Thermal gates are generous three-dimensional targets and restore solar reserve.
+    // Beacon gates are generous three-dimensional targets and restore fuel reserve.
     if (!harmless) {
       for (const gate of gates) {
         if (gate.passed) continue;
@@ -215,7 +242,10 @@ export function createWorld(random) {
           p.battery = Math.min(PLANE.maxBattery, p.battery + 30);
           p.heat = Math.max(0, p.heat - 18);
           state.events |= EVENT_GATE;
-          message('THERMAL ' + String(state.gatesPassed).padStart(2, '0') + ' // SOLAR +30  HEAT -18', 2.6);
+          message('BEACON ' + String(state.gatesPassed).padStart(2, '0') + ' // FUEL +30  HEAT -18', 2.6);
+          const gateLabels = ['FIRST LIGHT', 'HALFWAY', 'FINAL BEACON'];
+          bigText(gateLabels[state.gatesPassed - 1] || 'BEACON CLEAR', '+' + 200 + ' PTS  //  FUEL +30', '#00ffcc', 2.0);
+          addDamageNumber(gate.x, gate.y + 10, gate.z, 200, 'gate');
           spawnParticles(gate.x, gate.y, gate.z, 24, 'spark');
         }
       }
@@ -244,10 +274,11 @@ export function createWorld(random) {
             if (random() < RAIDER.hitChance) {
               const damage = Math.round(RAIDER.damageMin + random() * (RAIDER.damageMax - RAIDER.damageMin));
               p.hull = Math.max(0, p.hull - damage); p.damage = 100 - p.hull;
-              addDamageNumber(p.x, p.y + 8, p.z, damage);
+              addDamageNumber(p.x, p.y + 8, p.z, damage, 'hit');
               state.events |= EVENT_HIT;
               spawnParticles(p.x, p.y, p.z, 7, 'spark');
-              if (p.hull <= 0) crash('COURIER LOST // RAIDER FIRE');
+              if (p.hull <= 0) { state.overReason = 'SHOT DOWN BY RAIDER'; crash('COURIER LOST // RAIDER FIRE'); }
+              else if (damage >= 6) bigText('HULL HIT', '-' + damage + ' AIRFRAME', '#ff4444', 1.2);
             }
           }
         }
@@ -280,19 +311,22 @@ export function createWorld(random) {
         if (p.speed < 68) {
           state.landed = true;
           state.landingGrade = gradeLanding(p);
+          state.timeBonus = recoveryBonus(state);
           state.screen = SCREEN_WIN;
           state.events |= EVENT_WIN;
-          state.score += recoveryBonus(state);
+          state.score += state.timeBonus;
           state.message = ''; state.messageTimer = 0;
+          bigText('TOUCHDOWN', 'GRADE ' + state.landingGrade + '  //  +' + state.timeBonus, '#44ff88', 3.0);
         } else if (state.messageTimer <= 0) {
-          message('RUNWAY 09 // S TO BRAKE BELOW 132 KT', 1.2);
+          message('RUNWAY 27 // S TO BRAKE BELOW 132 KT', 1.2);
         }
       } else if (state.gatesPassed >= MISSION.gateCount && state.messageTimer <= 0 && p.z > 800) {
-        message('FINAL RUNWAY 09 // LAND BELOW 132 KT', 1.2);
+        message('FINAL // RUNWAY 27 AHEAD // LAND BELOW 132 KT', 1.2);
       }
       if (state.timeLeft <= 0 && state.screen === SCREEN_PLAY) {
         state.screen = SCREEN_OVER;
-        message('SUNSET // MISSION TIME EXPIRED', 4);
+        state.overReason = 'FUEL EXHAUSTED';
+        message('NIGHTFALL // MISSION TIME EXPIRED', 4);
       }
     }
     return state.events;
@@ -300,7 +334,7 @@ export function createWorld(random) {
 
   function playerVent() {
     if (state.screen !== SCREEN_PLAY) return false;
-    if (state.coolant <= 0) { message('VENT EMPTY // USE THERMAL GATES', 1.8); return false; }
+    if (state.coolant <= 0) { message('VENT EMPTY // USE BEACON GATES', 1.8); return false; }
     if (plane.heat < 20) { message('VENT NOT NEEDED // HEAT NOMINAL', 1.5); return false; }
     state.coolant -= 1;
     plane.heat = Math.max(0, plane.heat - 38);
