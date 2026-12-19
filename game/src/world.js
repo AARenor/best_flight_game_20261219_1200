@@ -1,7 +1,7 @@
 // Northstar Rescue rules: alpine terrain, medical beacon gates, a jammer drone,
 // fuel, damage, collisions and the runway recovery. step() advances one fixed step
 // and returns event bit flags; this module has no drawing or browser dependency.
-import { DRONE, MISSION, PLANE, RING, TERRAIN } from './config.js';
+import { DRONE, MISSION, PLANE, RING, TERRAIN, WEATHER } from './config.js';
 import { createNoise } from './random.js';
 
 export const EVENT_RING = 1;
@@ -11,6 +11,7 @@ export const EVENT_WIN = 8;
 export const EVENT_FIRE = 16;
 export const EVENT_DRONE_DOWN = 32;
 export const EVENT_STALL = 64;
+export const EVENT_FLARE = 128;
 
 export const SCREEN_TITLE = 'title';
 export const SCREEN_PLAY = 'play';
@@ -79,9 +80,11 @@ export function createWorld(random) {
   const tracers = [];
   const damageNumbers = [];
   const particles = [];
+  let pendingEvents = 0;
 
   const state = {
     plane, rings, drone, tracers, damageNumbers, particles,
+    weather: { whiteout: 0, flareTimer: 0, flares: WEATHER.flareCount },
     score: 0, ringsPassed: 0, elapsed: 0, timeLeft: MISSION.timeLimit,
     screen: SCREEN_TITLE, events: 0, best: 0,
     message: '', messageTimer: 0,
@@ -99,6 +102,8 @@ export function createWorld(random) {
     tracers.length = 0; damageNumbers.length = 0; particles.length = 0;
     state.score = 0; state.ringsPassed = 0; state.elapsed = 0;
     state.timeLeft = MISSION.timeLimit; state.events = 0;
+    state.weather.whiteout = 0; state.weather.flareTimer = 0;
+    state.weather.flares = WEATHER.flareCount; pendingEvents = 0;
     state.message = ''; state.messageTimer = 0; state.landed = false; state.winTimer = 0;
     state.landingGrade = '';
     terrainCache.clear();
@@ -122,8 +127,17 @@ export function createWorld(random) {
   function step(dt, controls, harmless) {
     state.events = 0;
     if (state.screen !== SCREEN_PLAY && !harmless) return state.events;
+    state.events = pendingEvents;
+    pendingEvents = 0;
     state.elapsed += dt;
     if (!harmless) state.timeLeft = Math.max(0, state.timeLeft - dt);
+
+    const weather = state.weather;
+    weather.flareTimer = Math.max(0, weather.flareTimer - dt);
+    // Ambient squalls are independent of flare visibility and consume no random values.
+    const exposure = clamp((state.elapsed - 8) / 18, 0, 1);
+    const squall = 0.5 + 0.5 * Math.sin(state.elapsed * 0.105 - 1.2);
+    weather.whiteout = exposure * (0.25 + 0.65 * squall);
 
     const p = plane;
     const throttleTarget = clamp(controls.throttle, 0, 1);
@@ -310,7 +324,7 @@ export function createWorld(random) {
           state.message = '';
           state.messageTimer = 0;
           state.score += Math.round(state.timeLeft * 10) + Math.round(p.fuel * 5);
-        } else {
+        } else if (state.messageTimer <= 0) {
           state.message = 'Return to runway 27 and land below 55 m/s!';
           state.messageTimer = 0.8;
         }
@@ -322,6 +336,28 @@ export function createWorld(random) {
     }
 
     return state.events;
+  }
+
+  function playerFlare() {
+    if (state.screen !== SCREEN_PLAY) return false;
+    const weather = state.weather;
+    if (weather.flareTimer > 0) {
+      state.message = 'Flare already burning';
+      state.messageTimer = 1.5;
+      return false;
+    }
+    if (weather.flares <= 0) {
+      state.message = 'No flares remaining';
+      state.messageTimer = 1.5;
+      return false;
+    }
+    weather.flares -= 1;
+    weather.flareTimer = WEATHER.flareDuration;
+    state.events |= EVENT_FLARE;
+    pendingEvents |= EVENT_FLARE;
+    state.message = 'Flare launched  ·  ' + weather.flares + ' remaining';
+    state.messageTimer = 2.5;
+    return true;
   }
 
   function playerFire() {
@@ -350,5 +386,5 @@ export function createWorld(random) {
   }
 
   reset();
-  return { state, reset, step, playerFire, terrainHeightAt };
+  return { state, reset, step, playerFire, playerFlare, terrainHeightAt };
 }

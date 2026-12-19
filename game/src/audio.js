@@ -79,6 +79,7 @@ export function createAudio() {
     hit() { beep(120, 0.2, 0.12); },
     ring() { beep(1320, 0.12, 0.06); },
     fire() { beep(200, 0.08, 0.05); },
+    flare() { beep(540, 0.12, 0.07); setTimeout(() => beep(960, 0.28, 0.06), 110); },
     win() { beep(660, 0.15, 0.08); setTimeout(() => beep(880, 0.15, 0.08), 160); setTimeout(() => beep(1320, 0.3, 0.08), 320); },
     crash() { beep(80, 0.5, 0.15); },
   };

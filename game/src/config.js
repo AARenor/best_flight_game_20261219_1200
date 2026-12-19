@@ -21,6 +21,7 @@ export const MISSION = {
   ringCount: 3, ringSpacing: 220, ringFirstZ: 300,
   runwayLength: 340, runwayWidth: 42, timeLimit: 120,
 };
+export const WEATHER = { flareCount: 3, flareDuration: 4.5 };
 export const TERRAIN = {
   baseHeight: -6, peakHeight: 74, valleyDepth: -4,
   segmentLength: 45, seedOffset: 7331,

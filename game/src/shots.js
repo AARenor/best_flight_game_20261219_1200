@@ -1,4 +1,4 @@
-// Deterministic, real game-state scenes for ?shot=start|play|end&seed=N.
+// Deterministic, real game-state scenes for ?shot=start|play|end|damage&seed=N.
 // Each scene uses the same world and renderer as normal play; no image assets are involved.
 import { DRONE, MISSION } from './config.js';
 import { gradeLanding, SCREEN_PLAY, SCREEN_TITLE, SCREEN_WIN } from './world.js';
@@ -20,6 +20,7 @@ function stageStart(world) {
   p.throttle = 0.28; p.fuel = 94; p.damage = 0; p.vy = 0;
   p.onGround = true; p.crashed = false; p.stall = false;
   state.elapsed = 3.2; state.timeLeft = MISSION.timeLimit;
+  state.weather.whiteout = 0.08; state.weather.flareTimer = 0;
   state.score = 0; state.ringsPassed = 0;
   state.drone.active = false; state.drone.destroyed = false; state.drone.hp = DRONE.maxHp;
   state.screen = SCREEN_TITLE;
@@ -39,15 +40,16 @@ function stagePlay(world) {
   p.speed = 112; p.heading = 0; p.pitch = 0.04; p.roll = 0.18;
   p.throttle = 0.78; p.fuel = 66; p.damage = 16; p.vy = 0;
   p.onGround = false; p.crashed = false; p.stall = false;
-  state.elapsed = 31.5; state.timeLeft = 88;
+  state.elapsed = 31.5; state.timeLeft = 88.5;
+  state.weather.whiteout = 0.72; state.weather.flareTimer = 3.2; state.weather.flares = 2;
   state.drone.active = true; state.drone.destroyed = false;
   state.drone.x = p.x + 42; state.drone.y = p.y + 18; state.drone.z = p.z + 58;
   state.drone.hp = 42; state.drone.fireTimer = DRONE.fireInterval;
   state.tracers.push({ x: state.drone.x, y: state.drone.y, z: state.drone.z,
     tx: p.x, ty: p.y, tz: p.z, life: 0.12, maxLife: 0.15 });
   state.damageNumbers.push({ x: p.x + 4, y: p.y + 9, z: p.z + 28,
-    amount: 8, life: 1.1, maxLife: 1.2 });
-  state.message = 'BEACON 01 CLEARED  +150';
+    amount: 4, life: 1.1, maxLife: 1.2 });
+  state.message = 'FLARE DEPLOYED  ·  VISIBILITY RESTORED';
   state.messageTimer = 2.4;
   state.screen = SCREEN_PLAY;
   return { screen: SCREEN_PLAY, best: 0 };
@@ -65,6 +67,7 @@ function stageEnd(world) {
   p.throttle = 0.08; p.fuel = 41; p.damage = 22; p.vy = 0;
   p.onGround = true; p.crashed = false; p.stall = false;
   state.elapsed = 76; state.timeLeft = 44;
+  state.weather.whiteout = 0.18; state.weather.flareTimer = 0; state.weather.flares = 1;
   state.drone.active = false; state.drone.destroyed = true; state.drone.hp = 0;
   state.landed = true;
   state.landingGrade = gradeLanding(p);
@@ -81,11 +84,12 @@ function stageDamage(world) {
   const state = world.state;
   const p = state.plane;
   p.damage = 68; p.fuel = 31; p.speed = 88; p.throttle = 0.42;
-  state.timeLeft = 47; state.score = 350;
+  state.elapsed = 73; state.timeLeft = 47; state.score = 350;
+  state.weather.whiteout = 0.96; state.weather.flareTimer = 0.55; state.weather.flares = 1;
   state.message = 'HULL DAMAGE  ·  LANDING ADVISED';
   state.messageTimer = 3;
   state.damageNumbers.push({ x: p.x - 5, y: p.y + 12, z: p.z + 24,
-    amount: 12, life: 1.1, maxLife: 1.2 });
+    amount: 5, life: 1.1, maxLife: 1.2 });
   return staged;
 }
 

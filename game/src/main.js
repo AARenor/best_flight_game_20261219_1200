@@ -3,7 +3,7 @@ import { BEST_KEY, STEP } from './config.js';
 import { createRandom } from './random.js';
 import { createWorld, EVENT_CRASH, EVENT_HIT, EVENT_RING, EVENT_STALL, EVENT_WIN,
   SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE, SCREEN_WIN } from './world.js';
-import { ACTION_CONFIRM, ACTION_FIRE, ACTION_PAUSE, createInput } from './input.js';
+import { ACTION_CONFIRM, ACTION_FIRE, ACTION_FLARE, ACTION_PAUSE, createInput } from './input.js';
 import { createRenderer } from './render.js';
 import { createAudio } from './audio.js';
 import { stageShot } from './shots.js';
@@ -58,7 +58,12 @@ function runGame() {
       if (screen === SCREEN_PLAY) { screen = SCREEN_PAUSED; announce('Paused.'); }
       else if (screen === SCREEN_PAUSED) { screen = SCREEN_PLAY; announce('Resumed.'); }
     }
+    world.state.screen = screen;
     if (actions & ACTION_FIRE && screen === SCREEN_PLAY && world.playerFire()) audio.fire();
+    if (actions & ACTION_FLARE && screen === SCREEN_PLAY) {
+      if (world.playerFlare()) audio.flare();
+      announce(world.state.message);
+    }
     if (screen === SCREEN_PLAY) {
       accumulator += dt;
       while (accumulator >= STEP && screen === SCREEN_PLAY) {
