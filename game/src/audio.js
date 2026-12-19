@@ -1,86 +1,68 @@
-// Engine, wind and warning sounds synthesised with WebAudio: no audio files, no network.
-// The engine's pitch tracks throttle and speed; wind rises with airspeed; a beep sounds
-// on stall, a thump on damage. The context starts on the first user gesture (browser policy).
-
+// Original WebAudio engine, wind and warning cues; no audio files or network.
 export function createAudio() {
   let ctx = null;
-  let engineOsc = null;
+  let engine = null;
   let engineGain = null;
   let windGain = null;
   let windFilter = null;
   let started = false;
-
   function ensure() {
     if (ctx) return;
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     ctx = new AC();
-    engineOsc = ctx.createOscillator();
-    engineOsc.type = 'sawtooth';
-    engineOsc.frequency.value = 60;
+    engine = ctx.createOscillator();
+    engine.type = 'sawtooth';
+    engine.frequency.value = 55;
     engineGain = ctx.createGain();
     engineGain.gain.value = 0;
-    engineOsc.connect(engineGain);
-    engineGain.connect(ctx.destination);
-    engineOsc.start();
-    // Wind: filtered noise
-    const bufferSize = ctx.sampleRate * 2;
-    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    engine.connect(engineGain).connect(ctx.destination);
+    engine.start();
+    const buffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i += 1) data[i] = Math.random() * 2 - 1;
+    for (let i = 0; i < data.length; i += 1) data[i] = Math.random() * 2 - 1;
     const noise = ctx.createBufferSource();
     noise.buffer = buffer;
     noise.loop = true;
     windFilter = ctx.createBiquadFilter();
     windFilter.type = 'lowpass';
-    windFilter.frequency.value = 400;
     windGain = ctx.createGain();
     windGain.gain.value = 0;
-    noise.connect(windFilter);
-    windFilter.connect(windGain);
-    windGain.connect(ctx.destination);
+    noise.connect(windFilter).connect(windGain).connect(ctx.destination);
     noise.start();
   }
-
   function start() {
     ensure();
     if (ctx && ctx.state === 'suspended') ctx.resume();
     started = true;
   }
-
-  function update(throttle, speed, stall, damage) {
+  function update(throttle, speed) {
     if (!ctx || !started) return;
     const t = ctx.currentTime;
-    const freq = 50 + throttle * 80 + speed * 0.3;
-    engineOsc.frequency.setTargetAtTime(freq, t, 0.1);
-    engineGain.gain.setTargetAtTime(0.03 + throttle * 0.05, t, 0.1);
-    windGain.gain.setTargetAtTime(Math.min(0.08, speed * 0.0008), t, 0.2);
-    windFilter.frequency.setTargetAtTime(300 + speed * 8, t, 0.2);
+    engine.frequency.setTargetAtTime(48 + throttle * 88 + speed * 0.25, t, 0.1);
+    engineGain.gain.setTargetAtTime(0.025 + throttle * 0.045, t, 0.1);
+    windGain.gain.setTargetAtTime(Math.min(0.07, speed * 0.00065), t, 0.2);
+    windFilter.frequency.setTargetAtTime(280 + speed * 8, t, 0.2);
   }
-
-  function beep(freq, duration, volume) {
+  function beep(freq, duration, volume, type = 'square') {
     if (!ctx || !started) return;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
+    osc.type = type;
     osc.frequency.value = freq;
-    osc.type = 'square';
     gain.gain.setValueAtTime(volume, ctx.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
+    osc.connect(gain).connect(ctx.destination);
     osc.start();
     osc.stop(ctx.currentTime + duration);
   }
-
   return {
-    start,
-    update,
-    stall() { beep(880, 0.15, 0.08); },
-    hit() { beep(120, 0.2, 0.12); },
-    ring() { beep(1320, 0.12, 0.06); },
-    fire() { beep(200, 0.08, 0.05); },
-    flare() { beep(540, 0.12, 0.07); setTimeout(() => beep(960, 0.28, 0.06), 110); },
-    win() { beep(660, 0.15, 0.08); setTimeout(() => beep(880, 0.15, 0.08), 160); setTimeout(() => beep(1320, 0.3, 0.08), 320); },
-    crash() { beep(80, 0.5, 0.15); },
+    start, update,
+    gate() { beep(880, 0.16, 0.07); setTimeout(() => beep(1320, 0.22, 0.06), 100); },
+    hit() { beep(105, 0.22, 0.12, 'sawtooth'); },
+    fire() { beep(220, 0.07, 0.045); },
+    vent() { beep(420, 0.25, 0.05, 'triangle'); },
+    win() { beep(660, 0.15, 0.07); setTimeout(() => beep(990, 0.15, 0.07), 150); setTimeout(() => beep(1320, 0.3, 0.07), 300); },
+    crash() { beep(70, 0.55, 0.14, 'sawtooth'); },
   };
 }

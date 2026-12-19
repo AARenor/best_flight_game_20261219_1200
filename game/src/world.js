@@ -1,18 +1,19 @@
-// Northstar Whiteout rules: alpine terrain, medical beacon gates, a jammer drone,
-// fuel, damage, collisions and the runway recovery. step() advances one fixed step
-// and returns event bit flags; this module has no drawing or browser dependency.
-import { DRONE, MISSION, PLANE, RING, TERRAIN, WEATHER } from './config.js';
+// Solara flight rules: seeded desert terrain, thermal gates, solar battery,
+// heat venting, a watchable raider and a graded runway recovery. No drawing here.
+import { MISSION, PLANE, RAIDER } from './config.js';
 import { createNoise } from './random.js';
 
-export const EVENT_RING = 1;
+export const EVENT_GATE = 1;
 export const EVENT_HIT = 2;
 export const EVENT_CRASH = 4;
 export const EVENT_WIN = 8;
 export const EVENT_FIRE = 16;
-export const EVENT_DRONE_DOWN = 32;
+export const EVENT_RAIDER_DOWN = 32;
 export const EVENT_STALL = 64;
-export const EVENT_FLARE = 128;
-
+export const EVENT_VENT = 128;
+export const EVENT_RING = EVENT_GATE;
+export const EVENT_DRONE_DOWN = EVENT_RAIDER_DOWN;
+export const EVENT_FLARE = EVENT_VENT;
 export const SCREEN_TITLE = 'title';
 export const SCREEN_PLAY = 'play';
 export const SCREEN_PAUSED = 'paused';
@@ -22,277 +23,237 @@ export const SCREEN_OVER = 'over';
 function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 export function gradeLanding(plane) {
-  if (plane.damage < 30 && plane.speed < 45) return 'A';
-  if (plane.damage < 65 && plane.speed < 55) return 'B';
+  if (plane.hull >= 85 && plane.speed < 50 && plane.heat < 65) return 'A';
+  if (plane.hull >= 60 && plane.speed < 68) return 'B';
   return 'C';
 }
 
-export function weatherWhiteoutAt(elapsed) {
-  const exposure = clamp((elapsed - 8) / 18, 0, 1);
-  const squall = 0.5 + 0.5 * Math.sin(elapsed * 0.105 - 1.2);
-  return exposure * (0.25 + 0.65 * squall);
-}
-
-// Flares cut obscuration for the pilot but also restore the jammer's accuracy.
-export function visibilityObscured(weather) {
-  const whiteout = clamp(weather?.whiteout ?? 0, 0, 1);
-  const flare = clamp((weather?.flareTimer ?? 0) * 2, 0, 1);
-  return whiteout * (1 - flare * 0.68);
-}
-
 export function recoveryBonus(state) {
-  return Math.round(state.timeLeft * 10) + Math.round(state.plane.fuel * 5);
+  return Math.round(state.timeLeft * 8 + state.plane.battery * 4 + state.plane.hull * 2);
 }
 
 export function createWorld(random) {
   const noise = createNoise(random);
 
-  const terrainCache = new Map();
-  function terrainHeight(z) {
-    const key = Math.round(z / TERRAIN.segmentLength);
-    if (terrainCache.has(key)) return terrainCache.get(key);
-    const wz = key * TERRAIN.segmentLength;
-    const runwayFlat = wz > -300 && wz < MISSION.runwayLength + 200;
-    let h = TERRAIN.baseHeight;
-    h += noise(wz * 0.003 + TERRAIN.seedOffset) * TERRAIN.peakHeight;
-    h += noise(wz * 0.011 + TERRAIN.seedOffset * 2) * TERRAIN.peakHeight * 0.4;
-    h += noise(wz * 0.03 + TERRAIN.seedOffset * 3) * TERRAIN.peakHeight * 0.15;
-    h -= TERRAIN.valleyDepth * Math.max(0, 1 - Math.abs(wz * 0.001));
-    if (runwayFlat) h = TERRAIN.baseHeight;
-    if (wz > MISSION.runwayLength + 200 && wz < MISSION.runwayLength + 500) {
-      const t = (wz - MISSION.runwayLength - 200) / 300;
-      h = TERRAIN.baseHeight + (h - TERRAIN.baseHeight) * t;
+  function terrainHeightAt(x, z) {
+    let h = -10 + noise(z * 0.004 + 11) * 34 + noise(x * 0.006 + z * 0.002 + 37) * 16;
+    h += Math.abs(x) * 0.025 * noise(z * 0.003 + 71);
+    const inStart = z > MISSION.startRunway.start - 35 && z < MISSION.startRunway.end + 35;
+    const inFinish = z > MISSION.finishRunway.start - 35 && z < MISSION.finishRunway.end + 35;
+    if ((inStart || inFinish) && Math.abs(x) < 100) {
+      const blend = clamp((100 - Math.abs(x)) / 55, 0, 1);
+      h = h * (1 - blend) - 6 * blend;
     }
-    terrainCache.set(key, h);
     return h;
   }
 
-  function terrainHeightAt(x, z) {
-    const base = terrainHeight(z);
-    const ridge = Math.abs(x) * 0.08 * Math.max(0, noise(z * 0.005 + 99) - 0.3);
-    return base + ridge;
-  }
-
   const plane = {
-    x: 0, y: TERRAIN.baseHeight + 2.2, z: 0,
-    speed: 0, heading: 0, pitch: 0, roll: 0,
-    throttle: 0, fuel: PLANE.maxFuel, damage: 0,
+    x: 0, y: terrainHeightAt(0, 0) + 2, z: 0,
+    speed: 0, heading: 0, pitch: 0, roll: 0, throttle: 0,
+    battery: PLANE.maxBattery, heat: 18, hull: PLANE.maxHull, damage: 0,
     vy: 0, stall: false, onGround: true, crashed: false,
   };
 
-  const rings = [];
-  for (let i = 0; i < MISSION.ringCount; i += 1) {
-    const rz = MISSION.ringFirstZ + i * MISSION.ringSpacing;
-    const rx = (i % 2 === 0 ? -1 : 1) * (28 + random() * 42);
-    const ry = terrainHeightAt(rx, rz) + 34 + random() * 22;
-    rings.push({ x: rx, y: ry, z: rz, radius: RING.radius, passed: false, index: i });
-  }
-
-  const drone = {
-    x: 80, y: 60, z: 200, hp: DRONE.maxHp, active: false,
-    fireTimer: DRONE.fireInterval, phase: random() * Math.PI * 2,
-    destroyed: false,
+  const gates = MISSION.gateZ.map((z, index) => {
+    const x = (index % 2 === 0 ? -1 : 1) * (30 + random() * 30);
+    return { x, z, y: terrainHeightAt(x, z) + 40 + random() * 12,
+      radius: MISSION.gateRadius, passed: false, index };
+  });
+  const raider = {
+    x: 70, y: 45, z: 220, hp: RAIDER.maxHp, active: false,
+    fireTimer: RAIDER.fireInterval, phase: random() * Math.PI * 2, destroyed: false,
   };
-
   const tracers = [];
   const damageNumbers = [];
   const particles = [];
-  let pendingEvents = 0;
-
   const state = {
-    plane, rings, drone, tracers, damageNumbers, particles,
-    weather: { whiteout: 0, flareTimer: 0, flares: WEATHER.flareCount },
-    score: 0, ringsPassed: 0, elapsed: 0, timeLeft: MISSION.timeLimit,
-    screen: SCREEN_TITLE, events: 0, best: 0,
-    message: '', messageTimer: 0,
-    landed: false, winTimer: 0, landingGrade: '',
+    plane, gates, rings: gates, raider, drone: raider, tracers, damageNumbers, particles,
+    score: 0, gatesPassed: 0, elapsed: 0, timeLeft: MISSION.timeLimit,
+    screen: SCREEN_TITLE, events: 0, message: '', messageTimer: 0,
+    coolant: 3, ventTimer: 0, fireCooldown: 0,
+    landed: false, landingGrade: '',
   };
 
+  function message(text, seconds = 2) {
+    state.message = text;
+    state.messageTimer = seconds;
+  }
+
   function reset() {
-    plane.x = 0; plane.y = TERRAIN.baseHeight + 2.2; plane.z = 0;
-    plane.speed = 0; plane.heading = 0; plane.pitch = 0; plane.roll = 0;
-    plane.throttle = 0; plane.fuel = PLANE.maxFuel; plane.damage = 0;
+    plane.x = 0; plane.z = 0; plane.y = terrainHeightAt(0, 0) + 2;
+    plane.speed = 0; plane.heading = 0; plane.pitch = 0; plane.roll = 0; plane.throttle = 0;
+    plane.battery = PLANE.maxBattery; plane.heat = 18; plane.hull = PLANE.maxHull; plane.damage = 0;
     plane.vy = 0; plane.stall = false; plane.onGround = true; plane.crashed = false;
-    for (const r of rings) r.passed = false;
-    drone.x = 80; drone.y = 60; drone.z = 200; drone.hp = DRONE.maxHp;
-    drone.active = false; drone.fireTimer = DRONE.fireInterval; drone.destroyed = false;
+    for (const gate of gates) gate.passed = false;
+    raider.x = 70; raider.y = 45; raider.z = 220; raider.hp = RAIDER.maxHp;
+    raider.active = false; raider.fireTimer = RAIDER.fireInterval; raider.destroyed = false;
     tracers.length = 0; damageNumbers.length = 0; particles.length = 0;
-    state.score = 0; state.ringsPassed = 0; state.elapsed = 0;
-    state.timeLeft = MISSION.timeLimit; state.events = 0;
-    state.weather.whiteout = 0; state.weather.flareTimer = 0;
-    state.weather.flares = WEATHER.flareCount; pendingEvents = 0;
-    state.message = ''; state.messageTimer = 0; state.landed = false; state.winTimer = 0;
-    state.landingGrade = '';
-    terrainCache.clear();
+    state.score = 0; state.gatesPassed = 0; state.elapsed = 0; state.timeLeft = MISSION.timeLimit;
+    state.screen = SCREEN_TITLE; state.events = 0; state.message = ''; state.messageTimer = 0;
+    state.coolant = 3; state.ventTimer = 0; state.fireCooldown = 0;
+    state.landed = false; state.landingGrade = '';
   }
 
   function spawnParticles(x, y, z, count, kind) {
-    for (let i = 0; i < count; i += 1) {
-      if (particles.length > 120) break;
-      particles.push({
-        x, y, z,
-        vx: (random() - 0.5) * 8, vy: (random() - 0.3) * 8, vz: (random() - 0.5) * 8,
-        life: 0.5 + random() * 0.8, maxLife: 1.3, kind,
-      });
+    for (let i = 0; i < count && particles.length < 140; i += 1) {
+      particles.push({ x, y, z,
+        vx: (random() - 0.5) * 10, vy: (random() - 0.25) * 9, vz: (random() - 0.5) * 10,
+        life: 0.45 + random() * 0.85, maxLife: 1.3, kind });
     }
   }
 
-  function addDamageNumber(x, y, z, amount) {
-    damageNumbers.push({ x, y, z, amount, life: 1.2, maxLife: 1.2 });
+  function addDamageNumber(x, y, z, amount, kind = 'damage') {
+    damageNumbers.push({ x, y, z, amount, kind, life: 1.25, maxLife: 1.25 });
   }
 
-  function step(dt, controls, harmless) {
+  function crash(text) {
+    if (plane.crashed) return;
+    plane.crashed = true;
+    state.screen = SCREEN_OVER;
+    state.events |= EVENT_CRASH;
+    message(text, 4);
+    spawnParticles(plane.x, plane.y, plane.z, 34, 'fire');
+  }
+
+  function step(dt, controls = {}, harmless = false) {
     state.events = 0;
     if (state.screen !== SCREEN_PLAY && !harmless) return state.events;
-    state.events = pendingEvents;
-    pendingEvents = 0;
     state.elapsed += dt;
     if (!harmless) state.timeLeft = Math.max(0, state.timeLeft - dt);
-
-    const weather = state.weather;
-    weather.flareTimer = Math.max(0, weather.flareTimer - dt);
-    // Flares change visibility, not the deterministic weather front.
-    weather.whiteout = weatherWhiteoutAt(state.elapsed);
+    state.fireCooldown = Math.max(0, state.fireCooldown - dt);
+    state.ventTimer = Math.max(0, state.ventTimer - dt);
+    if (state.messageTimer > 0) state.messageTimer -= dt;
 
     const p = plane;
-    const throttleTarget = clamp(controls.throttle, 0, 1);
-    p.throttle += (throttleTarget - p.throttle) * Math.min(1, dt * 3);
+    const throttleTarget = clamp(Number.isFinite(controls.throttle) ? controls.throttle : p.throttle, 0, 1);
+    p.throttle += (throttleTarget - p.throttle) * Math.min(1, dt * 4);
+    const pitchCommand = clamp(controls.pitch || 0, -1, 1);
+    const rollCommand = clamp(controls.roll || 0, -1, 1);
 
-    const thrust = (p.fuel > 0 || harmless) ? PLANE.idleThrust + p.throttle * PLANE.maxThrust : 0;
-    const drag = PLANE.drag * p.speed * p.speed;
-    p.speed += (thrust - drag) * dt;
-    p.speed = clamp(p.speed, 0, PLANE.maxSpeed);
-
+    // Solar reserve drains under power; gates are the meaningful refill opportunity.
     if (!harmless) {
-      p.fuel = Math.max(0, p.fuel - (PLANE.fuelBurnIdle + p.throttle * PLANE.fuelBurnFull) * dt);
+      const solarGain = p.throttle < 0.5 ? 0.18 : 0;
+      p.battery = clamp(p.battery + (solarGain - 0.12 - p.throttle * 0.55) * dt, 0, PLANE.maxBattery);
+      const cooling = 2.5 + (1 - p.throttle) * 3 + (state.ventTimer > 0 ? 15 : 0);
+      p.heat = clamp(p.heat + (p.throttle * 7 + p.speed * 0.018 - cooling) * dt, 0, PLANE.maxHeat);
+      if (p.heat > 90) {
+        p.hull = Math.max(0, p.hull - (p.heat - 90) * 0.08 * dt);
+        p.damage = 100 - p.hull;
+      }
     }
 
-    const authority = clamp(p.speed / 55, 0.2, 1);
-    // Arcade stability keeps the rescue plane readable at every speed: pitch and roll
-    // return toward level when the pilot releases the controls.
-    p.pitch += controls.pitch * PLANE.pitchRate * authority * dt;
-    p.pitch = clamp(p.pitch, -0.55, 0.55);
-    p.pitch *= 1 - dt * (2.2 - 1.85 * Math.min(1, Math.abs(controls.pitch)));
+    const thrust = p.battery > 0 || harmless ? PLANE.idleThrust + p.throttle * PLANE.maxThrust : PLANE.idleThrust * 0.35;
+    p.speed += (thrust - PLANE.drag * p.speed * p.speed) * dt;
+    p.speed = clamp(p.speed, 0, PLANE.maxSpeed);
+    if (p.onGround && p.throttle < 0.1) p.speed *= 1 - dt * 0.5;
 
-    p.roll += controls.roll * PLANE.rollRate * authority * dt;
-    p.roll = clamp(p.roll, -0.9, 0.9);
-    p.roll *= 1 - dt * (2.8 - 2.3 * Math.min(1, Math.abs(controls.roll)));
-
+    const authority = clamp(p.speed / 60, 0.25, 1);
+    p.pitch += pitchCommand * PLANE.pitchRate * authority * dt;
+    p.pitch = clamp(p.pitch, -0.52, 0.52);
+    if (pitchCommand === 0) p.pitch *= 1 - dt * 2.2;
+    p.roll += rollCommand * PLANE.rollRate * authority * dt;
+    p.roll = clamp(p.roll, -0.85, 0.85);
+    if (rollCommand === 0) p.roll *= 1 - dt * 2.7;
     p.heading += p.roll * PLANE.turnRate * authority * dt;
     p.heading = Math.atan2(Math.sin(p.heading), Math.cos(p.heading));
 
-    // Lift supports the aircraft near cruising speed; pitch provides a direct,
-    // predictable climb or descent instead of an ever-growing vertical velocity.
-    const lift = PLANE.liftFactor * p.speed * p.speed * 0.002 * Math.cos(p.pitch);
-    const gravity = PLANE.gravity;
-    const verticalCommand = Math.sin(p.pitch) * p.speed * 0.72;
-    p.vy += (lift - gravity + verticalCommand - p.vy * 1.4) * dt;
-    p.vy = clamp(p.vy, -42, 42);
-
-    p.stall = p.speed < PLANE.stallSpeed && p.pitch > 0.1 && !p.onGround;
-    if (p.stall) {
-      p.vy -= 30 * dt;
-      p.pitch -= dt * 0.5;
-      if (!harmless) state.events |= EVENT_STALL;
-    }
-
-    p.z += p.speed * Math.cos(p.heading) * dt;
-    p.x += p.speed * Math.sin(p.heading) * dt;
-    p.y += p.vy * dt;
-
-    const groundH = terrainHeightAt(p.x, p.z);
-    if (p.y <= groundH + 1.5) {
-      if (p.onGround) {
-        p.y = groundH + 1.5;
-        // Once there is enough lift, leave the runway instead of pinning the
-        // aircraft to it; low speed remains grounded and rolls to a stop.
-        if (p.speed > 62 && p.vy > 0) {
-          p.onGround = false;
-        } else {
-          p.vy = 0;
-          p.speed *= (1 - dt * 0.32);
-        }
-      } else {
-        const impact = Math.abs(p.vy) + p.speed * 0.3;
-        if (impact > PLANE.crashSpeed && !harmless) {
-          p.crashed = true;
-          state.events |= EVENT_CRASH;
-          spawnParticles(p.x, p.y, p.z, 30, 'fire');
-        } else {
-          p.onGround = true;
-          p.y = groundH + 1.5;
-          p.vy = 0;
-          p.pitch = 0;
-          p.roll = 0;
-          if (impact > 20 && !harmless) {
-            p.damage = Math.min(PLANE.maxDamage, p.damage + impact * PLANE.terrainDamage);
-            addDamageNumber(p.x, p.y + 5, p.z, Math.round(impact * PLANE.terrainDamage));
-            spawnParticles(p.x, p.y, p.z, 8, 'smoke');
-          }
-        }
+    p.stall = !p.onGround && p.speed < PLANE.stallSpeed;
+    if (!p.onGround) {
+      const liftAssist = p.stall ? -22 : 1.5;
+      const targetVy = Math.sin(p.pitch) * p.speed * 0.72 + liftAssist;
+      p.vy += (targetVy - p.vy) * Math.min(1, dt * 2.4);
+      if (p.stall) {
+        p.vy -= 18 * dt;
+        p.pitch -= dt * 0.35;
+        if (!harmless) state.events |= EVENT_STALL;
       }
     } else {
-      p.onGround = false;
+      p.vy = 0;
     }
 
+    p.x += p.speed * Math.sin(p.heading) * dt;
+    p.z += p.speed * Math.cos(p.heading) * dt;
+    p.y += p.vy * dt;
     if (p.y > 180) { p.y = 180; p.vy = Math.min(0, p.vy); }
 
-    if (!harmless && p.damage >= PLANE.maxDamage && !p.crashed) {
-      p.crashed = true;
-      state.events |= EVENT_CRASH;
-    }
-
-    if (!harmless) {
-      for (const r of rings) {
-        if (r.passed) continue;
-        const dx = p.x - r.x, dy = p.y - r.y, dz = p.z - r.z;
-        const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (dist < r.radius) {
-          r.passed = true;
-          state.ringsPassed += 1;
-          state.score += RING.points;
-          state.events |= EVENT_RING;
-          state.message = 'Beacon ' + state.ringsPassed + '/' + MISSION.ringCount + '  +' + RING.points;
-          state.messageTimer = 2;
-          spawnParticles(r.x, r.y, r.z, 20, 'spark');
+    const ground = terrainHeightAt(p.x, p.z);
+    if (p.onGround) {
+      p.y = ground + 2;
+      // A little speed and nose-up command produce a predictable runway departure.
+      if (p.speed > 56 && (p.pitch > 0.025 || p.speed > 68)) {
+        p.onGround = false;
+        p.vy = 4 + Math.max(0, p.pitch) * p.speed * 0.3;
+        p.y += 1;
+      }
+    } else if (p.y <= ground + 2) {
+      const impact = Math.abs(p.vy) + p.speed * 0.1;
+      if (impact > 78 && !harmless) {
+        crash('COURIER LOST // TERRAIN IMPACT');
+      } else {
+        p.onGround = true; p.y = ground + 2; p.vy = 0; p.pitch = 0; p.roll = 0;
+        if (impact > 28 && !harmless) {
+          const damage = Math.round(impact * 0.12);
+          p.hull = Math.max(0, p.hull - damage); p.damage = 100 - p.hull;
+          addDamageNumber(p.x, p.y + 7, p.z, damage);
+          spawnParticles(p.x, p.y, p.z, 10, 'smoke');
+          message('HARD TOUCHDOWN // HULL -' + damage, 2);
         }
       }
     }
 
-    if (!harmless && !drone.destroyed && state.ringsPassed < MISSION.ringCount) {
-      if (!drone.active && p.z > 150) drone.active = true;
-      if (drone.active) {
-        drone.phase += dt * 0.8;
-        const targetX = p.x + Math.cos(drone.phase) * 60;
-        const targetZ = p.z + 80 + Math.sin(drone.phase * 0.7) * 40;
-        const targetY = Math.max(terrainHeightAt(targetX, targetZ) + 25, p.y + 15);
-        drone.x += (targetX - drone.x) * Math.min(1, dt * 1.5);
-        drone.z += (targetZ - drone.z) * Math.min(1, dt * 1.5);
-        drone.y += (targetY - drone.y) * Math.min(1, dt * 1.5);
+    if (!harmless && p.hull <= 0 && !p.crashed) crash('COURIER LOST // HULL FAILURE');
 
-        drone.fireTimer -= dt;
-        if (drone.fireTimer <= 0) {
-          drone.fireTimer = DRONE.fireInterval;
-          const dx = p.x - drone.x, dy = p.y - drone.y, dz = p.z - drone.z;
-          const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-          if (dist < DRONE.range) {
+    // Thermal gates are generous three-dimensional targets and restore solar reserve.
+    if (!harmless) {
+      for (const gate of gates) {
+        if (gate.passed) continue;
+        const dx = p.x - gate.x, dy = p.y - gate.y, dz = p.z - gate.z;
+        if (Math.sqrt(dx * dx + dy * dy + dz * dz) < gate.radius + 14) {
+          gate.passed = true;
+          state.gatesPassed += 1;
+          state.score += 200;
+          p.battery = Math.min(PLANE.maxBattery, p.battery + 30);
+          p.heat = Math.max(0, p.heat - 18);
+          state.events |= EVENT_GATE;
+          message('THERMAL ' + String(state.gatesPassed).padStart(2, '0') + ' // SOLAR +30  HEAT -18', 2.6);
+          spawnParticles(gate.x, gate.y, gate.z, 24, 'spark');
+        }
+      }
+    }
+
+    // The raider telegraphs every shot for 0.7 seconds; tracers and numbers persist.
+    if (!harmless && !raider.destroyed && state.gatesPassed < MISSION.gateCount) {
+      if (!raider.active && (p.z > 170 || state.gatesPassed > 0)) raider.active = true;
+      if (raider.active) {
+        raider.phase += dt * 0.9;
+        const targetX = p.x + Math.sin(p.heading) * 75 + Math.cos(p.heading) * 55;
+        const targetZ = p.z + Math.cos(p.heading) * 75 - Math.sin(p.heading) * 55;
+        const targetY = p.y + 18 + Math.sin(raider.phase) * 8;
+        raider.x += (targetX - raider.x) * Math.min(1, dt * 1.7);
+        raider.z += (targetZ - raider.z) * Math.min(1, dt * 1.7);
+        raider.y += (targetY - raider.y) * Math.min(1, dt * 1.7);
+        raider.fireTimer -= dt;
+        if (raider.fireTimer <= 0) {
+          raider.fireTimer = RAIDER.fireInterval;
+          const dx = p.x - raider.x, dy = p.y - raider.y, dz = p.z - raider.z;
+          const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+          if (distance < RAIDER.range) {
             state.events |= EVENT_FIRE;
-            tracers.push({ x: drone.x, y: drone.y, z: drone.z, tx: p.x, ty: p.y, tz: p.z, life: 0.15, maxLife: 0.15 });
-            if (random() < DRONE.hitChance * (1 - visibilityObscured(weather) * 0.65)) {
-              const dmg = Math.round(DRONE.damageMin + random() * (DRONE.damageMax - DRONE.damageMin));
-              p.damage = Math.min(PLANE.maxDamage, p.damage + dmg);
-              addDamageNumber(p.x, p.y + 6, p.z, dmg);
+            tracers.push({ x: raider.x, y: raider.y, z: raider.z,
+              tx: p.x, ty: p.y, tz: p.z, life: 0.22, maxLife: 0.22, friendly: false });
+            if (random() < RAIDER.hitChance) {
+              const damage = Math.round(RAIDER.damageMin + random() * (RAIDER.damageMax - RAIDER.damageMin));
+              p.hull = Math.max(0, p.hull - damage); p.damage = 100 - p.hull;
+              addDamageNumber(p.x, p.y + 8, p.z, damage);
               state.events |= EVENT_HIT;
-              spawnParticles(p.x, p.y, p.z, 6, 'spark');
-              if (p.damage >= PLANE.maxDamage) {
-                p.crashed = true;
-                state.events |= EVENT_CRASH;
-                spawnParticles(p.x, p.y, p.z, 40, 'fire');
-              }
+              spawnParticles(p.x, p.y, p.z, 7, 'spark');
+              if (p.hull <= 0) crash('COURIER LOST // RAIDER FIRE');
             }
           }
         }
       }
+    } else if (raider.active && state.gatesPassed >= MISSION.gateCount) {
+      raider.active = false;
     }
 
     for (let i = tracers.length - 1; i >= 0; i -= 1) {
@@ -300,105 +261,83 @@ export function createWorld(random) {
       if (tracers[i].life <= 0) tracers.splice(i, 1);
     }
     for (let i = damageNumbers.length - 1; i >= 0; i -= 1) {
-      const d = damageNumbers[i];
-      d.life -= dt;
-      d.y += dt * 8;
-      if (d.life <= 0) damageNumbers.splice(i, 1);
+      const number = damageNumbers[i];
+      number.life -= dt; number.y += dt * 8;
+      if (number.life <= 0) damageNumbers.splice(i, 1);
     }
     for (let i = particles.length - 1; i >= 0; i -= 1) {
-      const pt = particles[i];
-      pt.life -= dt;
-      pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.z += pt.vz * dt;
-      pt.vy -= 12 * dt;
-      if (pt.life <= 0) particles.splice(i, 1);
+      const particle = particles[i];
+      particle.life -= dt;
+      particle.x += particle.vx * dt; particle.y += particle.vy * dt; particle.z += particle.vz * dt;
+      particle.vy -= 10 * dt;
+      if (particle.life <= 0) particles.splice(i, 1);
     }
 
-    if (state.messageTimer > 0) state.messageTimer -= dt;
-
-    if (!harmless) {
-      if (p.crashed) {
-        state.screen = SCREEN_OVER;
-        state.message = p.damage >= PLANE.maxDamage ? 'Rescue plane disabled!' : 'Crashed in the alpine terrain!';
-      } else if (p.fuel <= 0 && !p.onGround) {
-        p.speed *= (1 - dt * 0.1);
-        if (state.messageTimer <= 0) {
-          state.message = 'Fuel exhausted  ·  glide to runway!';
-          state.messageTimer = 2;
-        }
-      } else if (state.ringsPassed >= MISSION.ringCount) {
-        drone.active = false;
-        const onRunway = Math.abs(p.x) < MISSION.runwayWidth / 2 &&
-          p.z > -50 && p.z < MISSION.runwayLength && p.onGround && p.speed < 55;
-        if (onRunway) {
+    if (!harmless && !p.crashed) {
+      const runway = MISSION.finishRunway;
+      const onFinish = p.onGround && p.z >= runway.start && p.z <= runway.end && Math.abs(p.x) < runway.width / 2;
+      if (state.gatesPassed >= MISSION.gateCount && onFinish) {
+        if (p.speed < 68) {
           state.landed = true;
           state.landingGrade = gradeLanding(p);
           state.screen = SCREEN_WIN;
           state.events |= EVENT_WIN;
-          state.message = '';
-          state.messageTimer = 0;
           state.score += recoveryBonus(state);
+          state.message = ''; state.messageTimer = 0;
         } else if (state.messageTimer <= 0) {
-          state.message = 'Return to runway 27 and land below 107 KT!';
-          state.messageTimer = 0.8;
+          message('RUNWAY 09 // S TO BRAKE BELOW 132 KT', 1.2);
         }
+      } else if (state.gatesPassed >= MISSION.gateCount && state.messageTimer <= 0 && p.z > 800) {
+        message('FINAL RUNWAY 09 // LAND BELOW 132 KT', 1.2);
       }
       if (state.timeLeft <= 0 && state.screen === SCREEN_PLAY) {
         state.screen = SCREEN_OVER;
-        state.message = 'Time up!';
+        message('SUNSET // MISSION TIME EXPIRED', 4);
       }
     }
-
     return state.events;
   }
 
-  function playerFlare() {
+  function playerVent() {
     if (state.screen !== SCREEN_PLAY) return false;
-    const weather = state.weather;
-    if (weather.flareTimer > 0) {
-      state.message = 'Flare already burning';
-      state.messageTimer = 1.5;
-      return false;
-    }
-    if (weather.flares <= 0) {
-      state.message = 'No flares remaining';
-      state.messageTimer = 1.5;
-      return false;
-    }
-    weather.flares -= 1;
-    weather.flareTimer = WEATHER.flareDuration;
-    state.events |= EVENT_FLARE;
-    pendingEvents |= EVENT_FLARE;
-    state.message = 'Flare launched  ·  ' + weather.flares + ' remaining';
-    state.messageTimer = 2.5;
+    if (state.coolant <= 0) { message('VENT EMPTY // USE THERMAL GATES', 1.8); return false; }
+    if (plane.heat < 20) { message('VENT NOT NEEDED // HEAT NOMINAL', 1.5); return false; }
+    state.coolant -= 1;
+    plane.heat = Math.max(0, plane.heat - 38);
+    state.ventTimer = 1.5;
+    plane.speed *= 0.97;
+    state.events |= EVENT_VENT;
+    message('HEAT VENT // COOLANT ' + state.coolant + ' REMAINING', 2);
+    spawnParticles(plane.x, plane.y + 2, plane.z, 18, 'vent');
     return true;
   }
 
   function playerFire() {
-    if (drone.destroyed || !drone.active) return false;
+    if (state.screen !== SCREEN_PLAY || state.fireCooldown > 0 || !raider.active || raider.destroyed) return false;
     const p = plane;
-    const dx = drone.x - p.x, dy = drone.y - p.y, dz = drone.z - p.z;
-    const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-    const range = 180 * (1 - visibilityObscured(state.weather) * 0.45);
-    if (dist > range) return false;
+    const dx = raider.x - p.x, dy = raider.y - p.y, dz = raider.z - p.z;
+    const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (distance > 250) return false;
     const forwardX = Math.sin(p.heading), forwardZ = Math.cos(p.heading);
-    const dot = (dx * forwardX + dz * forwardZ) / (dist || 1);
-    if (dot < 0.85) return false;
-    const dmg = 15 + Math.round(random() * 10);
-    drone.hp -= dmg;
-    addDamageNumber(drone.x, drone.y + 4, drone.z, dmg);
-    spawnParticles(drone.x, drone.y, drone.z, 8, 'spark');
-    tracers.push({ x: p.x, y: p.y, z: p.z, tx: drone.x, ty: drone.y, tz: drone.z, life: 0.12, maxLife: 0.12, friendly: true });
-    if (drone.hp <= 0) {
-      drone.destroyed = true;
-      state.score += 300;
-      state.events |= EVENT_DRONE_DOWN;
-      state.message = 'Jammer disabled!  +300';
-      state.messageTimer = 2.5;
-      spawnParticles(drone.x, drone.y, drone.z, 30, 'fire');
+    if ((dx * forwardX + dz * forwardZ) / (distance || 1) < 0.25) return false;
+    state.fireCooldown = 0.28;
+    const damage = 20 + Math.round(random() * 8);
+    raider.hp -= damage;
+    addDamageNumber(raider.x, raider.y + 5, raider.z, damage, 'hit');
+    tracers.push({ x: p.x, y: p.y, z: p.z, tx: raider.x, ty: raider.y, tz: raider.z,
+      life: 0.18, maxLife: 0.18, friendly: true });
+    spawnParticles(raider.x, raider.y, raider.z, 8, 'spark');
+    state.events |= EVENT_FIRE;
+    if (raider.hp <= 0) {
+      raider.hp = 0; raider.destroyed = true; raider.active = false;
+      state.score += 300; state.events |= EVENT_RAIDER_DOWN;
+      message('RAIDER DISABLED // +300', 2.6);
+      spawnParticles(raider.x, raider.y, raider.z, 32, 'fire');
     }
     return true;
   }
 
   reset();
-  return { state, reset, step, playerFire, playerFlare, terrainHeightAt };
+  return { state, reset, step, playerFire, playerVent, playerFlare: playerVent,
+    terrainHeightAt, spawnParticles };
 }

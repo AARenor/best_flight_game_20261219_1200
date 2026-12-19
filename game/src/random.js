@@ -1,6 +1,4 @@
-// A small seeded random number generator (mulberry32): the same seed gives the same
-// terrain, ring placement and drone behaviour, which makes the screenshot scenes repeatable.
-
+// Seeded random and smooth value noise keep terrain and encounters reproducible.
 export function createRandom(seed) {
   let a = seed | 0;
   return function random() {
@@ -10,11 +8,9 @@ export function createRandom(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-
-/** Smooth 1D value noise for terrain heights, seeded. */
 export function createNoise(random) {
   const table = new Float64Array(256);
-  for (let i = 0; i < 256; i += 1) table[i] = random();
+  for (let i = 0; i < table.length; i += 1) table[i] = random();
   return function noise(x) {
     const i = Math.floor(x);
     const f = x - i;
