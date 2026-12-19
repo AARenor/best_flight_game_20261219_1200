@@ -1,9 +1,9 @@
-// Skyhauler entry (Node 22, standard library only): the game is this directory's
+// Cinder Vector entry (Node 22, standard library only): the game is this directory's
 // game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
 // modules, no library and no network request), and the program hands it in. It copies game/ and
 // screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. Skyhauler is a chase-view cargo flight game:
-// take off from a mountain runway, fly through five target rings while an enemy drone fires on a
+// judge reads, with the vendored make.fun library. Cinder Vector is a chase-view courier flight game:
+// take off from a mountain runway, fly through three target rings while an enemy drone fires on a
 // watchable cadence, manage fuel and damage, then land back on the runway to win. The game source
 // lives in game/src/ (config, random, input, world, render, audio, shots, main), the screenshots
 // in screenshots/ (the first by name is the cover), and shots.json names the ?shot= queries.

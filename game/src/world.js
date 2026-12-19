@@ -131,21 +131,27 @@ export function createWorld(random) {
       p.fuel = Math.max(0, p.fuel - (PLANE.fuelBurnIdle + p.throttle * PLANE.fuelBurnFull) * dt);
     }
 
-    const authority = clamp(p.speed / 60, 0.15, 1);
+    const authority = clamp(p.speed / 55, 0.2, 1);
+    // Arcade stability keeps the courier readable at every speed: pitch and roll
+    // return toward level when the pilot releases the controls.
     p.pitch += controls.pitch * PLANE.pitchRate * authority * dt;
-    p.pitch = clamp(p.pitch, -0.6, 0.6);
-    p.pitch *= (1 - dt * 0.8);
+    p.pitch = clamp(p.pitch, -0.55, 0.55);
+    p.pitch *= (1 - dt * (Math.abs(controls.pitch) > 0.05 ? 0.35 : 2.2));
 
     p.roll += controls.roll * PLANE.rollRate * authority * dt;
-    p.roll = clamp(p.roll, -1.2, 1.2);
-    p.roll *= (1 - dt * 1.5);
+    p.roll = clamp(p.roll, -0.9, 0.9);
+    p.roll *= (1 - dt * (Math.abs(controls.roll) > 0.05 ? 0.5 : 2.8));
 
-    p.heading += p.roll * PLANE.turnRate * authority * dt * 0.5;
+    p.heading += p.roll * PLANE.turnRate * authority * dt;
+    p.heading = Math.atan2(Math.sin(p.heading), Math.cos(p.heading));
 
+    // Lift supports the aircraft near cruising speed; pitch provides a direct,
+    // predictable climb or descent instead of an ever-growing vertical velocity.
     const lift = PLANE.liftFactor * p.speed * p.speed * 0.002 * Math.cos(p.pitch);
     const gravity = PLANE.gravity;
-    p.vy += (lift - gravity + Math.sin(p.pitch) * p.speed * 0.3) * dt;
-    p.vy = clamp(p.vy, -80, 80);
+    const verticalCommand = Math.sin(p.pitch) * p.speed * 0.72;
+    p.vy += (lift - gravity + verticalCommand - p.vy * 1.4) * dt;
+    p.vy = clamp(p.vy, -42, 42);
 
     p.stall = p.speed < PLANE.stallSpeed && p.pitch > 0.1 && !p.onGround;
     if (p.stall) {
@@ -162,9 +168,14 @@ export function createWorld(random) {
     if (p.y <= groundH + 1.5) {
       if (p.onGround) {
         p.y = groundH + 1.5;
-        p.vy = 0;
-        p.heading += controls.roll * dt * 0.8;
-        p.speed *= (1 - dt * 0.5);
+        // Once there is enough lift, leave the runway instead of pinning the
+        // aircraft to it; low speed remains grounded and rolls to a stop.
+        if (p.speed > 62 && p.vy > 0) {
+          p.onGround = false;
+        } else {
+          p.vy = 0;
+          p.speed *= (1 - dt * 0.32);
+        }
       } else {
         const impact = Math.abs(p.vy) + p.speed * 0.3;
         if (impact > PLANE.crashSpeed && !harmless) {
@@ -194,7 +205,7 @@ export function createWorld(random) {
       spawnParticles(p.x, p.y, p.z, 40, 'fire');
     }
 
-    if (p.y > 220) { p.y = 220; p.vy = Math.min(0, p.vy); }
+    if (p.y > 180) { p.y = 180; p.vy = Math.min(0, p.vy); }
 
     if (!harmless) {
       for (const r of rings) {
@@ -213,7 +224,7 @@ export function createWorld(random) {
       }
     }
 
-    if (!harmless && !drone.destroyed) {
+    if (!harmless && !drone.destroyed && state.ringsPassed < MISSION.ringCount) {
       if (!drone.active && p.z > 150) drone.active = true;
       if (drone.active) {
         drone.phase += dt * 0.8;
@@ -276,16 +287,17 @@ export function createWorld(random) {
       } else if (p.fuel <= 0 && !p.onGround) {
         p.speed *= (1 - dt * 0.1);
       } else if (state.ringsPassed >= MISSION.ringCount) {
+        drone.active = false;
         const onRunway = Math.abs(p.x) < MISSION.runwayWidth / 2 &&
-          p.z > -50 && p.z < MISSION.runwayLength && p.onGround && p.speed < 25;
+          p.z > -50 && p.z < MISSION.runwayLength && p.onGround && p.speed < 55;
         if (onRunway) {
           state.landed = true;
           state.screen = SCREEN_WIN;
           state.events |= EVENT_WIN;
           state.score += Math.round(state.timeLeft * 10) + Math.round(p.fuel * 5);
-        } else if (p.z > MISSION.ringFirstZ + MISSION.ringCount * MISSION.ringSpacing + 200) {
-          state.message = 'Return to the runway and land!';
-          state.messageTimer = 1;
+        } else {
+          state.message = 'Return to runway 09 and land below 55 m/s!';
+          state.messageTimer = 0.8;
         }
       }
       if (state.timeLeft <= 0 && state.screen === SCREEN_PLAY) {
