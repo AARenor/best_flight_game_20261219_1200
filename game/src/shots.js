@@ -1,7 +1,7 @@
 // Deterministic, real game-state scenes for ?shot=start|play|end&seed=N.
 // Each scene uses the same world and renderer as normal play; no image assets are involved.
 import { DRONE, MISSION } from './config.js';
-import { SCREEN_PLAY, SCREEN_TITLE, SCREEN_WIN } from './world.js';
+import { gradeLanding, SCREEN_PLAY, SCREEN_TITLE, SCREEN_WIN } from './world.js';
 
 function clearTransient(state) {
   state.tracers.length = 0;
@@ -34,9 +34,9 @@ function stagePlay(world) {
   const target = state.rings[1];
   first.passed = true;
   state.ringsPassed = 1;
-  state.score = 125;
+  state.score = 150;
   p.x = target.x; p.z = target.z - 105; p.y = target.y - 2;
-  p.speed = 108; p.heading = 0; p.pitch = 0.04; p.roll = 0.18;
+  p.speed = 112; p.heading = 0; p.pitch = 0.04; p.roll = 0.18;
   p.throttle = 0.78; p.fuel = 66; p.damage = 16; p.vy = 0;
   p.onGround = false; p.crashed = false; p.stall = false;
   state.elapsed = 31.5; state.timeLeft = 88;
@@ -47,7 +47,7 @@ function stagePlay(world) {
     tx: p.x, ty: p.y, tz: p.z, life: 0.12, maxLife: 0.15 });
   state.damageNumbers.push({ x: p.x + 4, y: p.y + 9, z: p.z + 28,
     amount: 8, life: 1.1, maxLife: 1.2 });
-  state.message = 'RING 01 CLEARED  +125';
+  state.message = 'BEACON 01 CLEARED  +150';
   state.messageTimer = 2.4;
   state.screen = SCREEN_PLAY;
   return { screen: SCREEN_PLAY, best: 0 };
@@ -59,24 +59,40 @@ function stageEnd(world) {
   clearTransient(state);
   for (const ring of state.rings) ring.passed = true;
   state.ringsPassed = MISSION.ringCount;
-  state.score = 1875;
+  state.score = 2400;
   p.x = 0; p.z = 170; p.y = world.terrainHeightAt(0, 170) + 1.5;
   p.speed = 14; p.heading = 0; p.pitch = 0; p.roll = 0;
   p.throttle = 0.08; p.fuel = 41; p.damage = 22; p.vy = 0;
   p.onGround = true; p.crashed = false; p.stall = false;
   state.elapsed = 76; state.timeLeft = 44;
   state.drone.active = false; state.drone.destroyed = true; state.drone.hp = 0;
+  state.landed = true;
+  state.landingGrade = gradeLanding(p);
   for (let i = 0; i < 6; i += 1) {
     state.particles.push({ x: p.x + 5 + i * 2, y: p.y + 4 + i * 2, z: p.z + 12 + i * 3,
       vx: 0.4, vy: 1.2, vz: 1.5, life: 0.8 + i * 0.1, maxLife: 1.4, kind: 'smoke' });
   }
   state.screen = SCREEN_WIN;
-  return { screen: SCREEN_WIN, best: 1875 };
+  return { screen: SCREEN_WIN, best: 2400 };
+}
+
+function stageDamage(world) {
+  const staged = stagePlay(world);
+  const state = world.state;
+  const p = state.plane;
+  p.damage = 68; p.fuel = 31; p.speed = 88; p.throttle = 0.42;
+  state.timeLeft = 47; state.score = 350;
+  state.message = 'HULL DAMAGE  ·  LANDING ADVISED';
+  state.messageTimer = 3;
+  state.damageNumbers.push({ x: p.x - 5, y: p.y + 12, z: p.z + 24,
+    amount: 12, life: 1.1, maxLife: 1.2 });
+  return staged;
 }
 
 export function stageShot(name, world) {
   world.reset();
   if (name === 'start') return stageStart(world);
   if (name === 'end') return stageEnd(world);
+  if (name === 'damage') return stageDamage(world);
   return stagePlay(world);
 }

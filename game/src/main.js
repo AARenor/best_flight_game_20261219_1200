@@ -51,7 +51,7 @@ function runGame() {
         world.reset();
         world.state.screen = SCREEN_PLAY;
         screen = SCREEN_PLAY;
-        announce('Cinder Vector airborne. Clear three rings, then recover on runway 09.');
+        announce('Northstar Rescue airborne. Clear three medical beacons, then recover on runway 27.');
       }
     }
     if (actions & ACTION_PAUSE) {
@@ -88,5 +88,5 @@ function runGame() {
   requestAnimationFrame(frame);
 }
 
-if (shot === 'start' || shot === 'play' || shot === 'end') runShot(shot);
+if (shot === 'start' || shot === 'play' || shot === 'end' || shot === 'damage') runShot(shot);
 else runGame();

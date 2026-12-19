@@ -1,6 +1,6 @@
-// The game rules and state: flight model, procedural terrain, target rings, the enemy
-// drone, fuel, damage, collisions, score and the mission. step() advances one fixed
-// step and returns what happened as bit flags. No drawing and no browser in here.
+// Northstar Rescue rules: alpine terrain, medical beacon gates, a jammer drone,
+// fuel, damage, collisions and the runway recovery. step() advances one fixed step
+// and returns event bit flags; this module has no drawing or browser dependency.
 import { DRONE, MISSION, PLANE, RING, TERRAIN } from './config.js';
 import { createNoise } from './random.js';
 
@@ -19,6 +19,12 @@ export const SCREEN_WIN = 'win';
 export const SCREEN_OVER = 'over';
 
 function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+export function gradeLanding(plane) {
+  if (plane.damage < 30 && plane.speed < 35) return 'A';
+  if (plane.damage < 65 && plane.speed < 50) return 'B';
+  return 'C';
+}
 
 export function createWorld(random) {
   const noise = createNoise(random);
@@ -59,8 +65,8 @@ export function createWorld(random) {
   const rings = [];
   for (let i = 0; i < MISSION.ringCount; i += 1) {
     const rz = MISSION.ringFirstZ + i * MISSION.ringSpacing;
-    const rx = (random() - 0.5) * 120;
-    const ry = terrainHeightAt(rx, rz) + 28 + random() * 30;
+    const rx = (i % 2 === 0 ? -1 : 1) * (28 + random() * 42);
+    const ry = terrainHeightAt(rx, rz) + 34 + random() * 22;
     rings.push({ x: rx, y: ry, z: rz, radius: RING.radius, passed: false, index: i });
   }
 
@@ -79,7 +85,7 @@ export function createWorld(random) {
     score: 0, ringsPassed: 0, elapsed: 0, timeLeft: MISSION.timeLimit,
     screen: SCREEN_TITLE, events: 0, best: 0,
     message: '', messageTimer: 0,
-    landed: false, winTimer: 0,
+    landed: false, winTimer: 0, landingGrade: '',
   };
 
   function reset() {
@@ -94,6 +100,7 @@ export function createWorld(random) {
     state.score = 0; state.ringsPassed = 0; state.elapsed = 0;
     state.timeLeft = MISSION.timeLimit; state.events = 0;
     state.message = ''; state.messageTimer = 0; state.landed = false; state.winTimer = 0;
+    state.landingGrade = '';
     terrainCache.clear();
   }
 
@@ -132,7 +139,7 @@ export function createWorld(random) {
     }
 
     const authority = clamp(p.speed / 55, 0.2, 1);
-    // Arcade stability keeps the courier readable at every speed: pitch and roll
+    // Arcade stability keeps the rescue plane readable at every speed: pitch and roll
     // return toward level when the pilot releases the controls.
     p.pitch += controls.pitch * PLANE.pitchRate * authority * dt;
     p.pitch = clamp(p.pitch, -0.55, 0.55);
@@ -189,8 +196,8 @@ export function createWorld(random) {
           p.pitch = 0;
           p.roll = 0;
           if (impact > 20 && !harmless) {
-            p.damage = Math.min(PLANE.maxDamage, p.damage + impact * 0.3);
-            addDamageNumber(p.x, p.y + 5, p.z, Math.round(impact * 0.3));
+            p.damage = Math.min(PLANE.maxDamage, p.damage + impact * PLANE.terrainDamage);
+            addDamageNumber(p.x, p.y + 5, p.z, Math.round(impact * PLANE.terrainDamage));
             spawnParticles(p.x, p.y, p.z, 8, 'smoke');
           }
         }
@@ -207,6 +214,11 @@ export function createWorld(random) {
 
     if (p.y > 180) { p.y = 180; p.vy = Math.min(0, p.vy); }
 
+    if (!harmless && p.damage >= PLANE.maxDamage && !p.crashed) {
+      p.crashed = true;
+      state.events |= EVENT_CRASH;
+    }
+
     if (!harmless) {
       for (const r of rings) {
         if (r.passed) continue;
@@ -217,7 +229,7 @@ export function createWorld(random) {
           state.ringsPassed += 1;
           state.score += RING.points;
           state.events |= EVENT_RING;
-          state.message = 'Ring ' + state.ringsPassed + '/' + MISSION.ringCount + '  +' + RING.points;
+          state.message = 'Beacon ' + state.ringsPassed + '/' + MISSION.ringCount + '  +' + RING.points;
           state.messageTimer = 2;
           spawnParticles(r.x, r.y, r.z, 20, 'spark');
         }
@@ -283,7 +295,7 @@ export function createWorld(random) {
     if (!harmless) {
       if (p.crashed) {
         state.screen = SCREEN_OVER;
-        state.message = p.damage >= PLANE.maxDamage ? 'Shot down!' : 'Crashed!';
+        state.message = p.damage >= PLANE.maxDamage ? 'Rescue plane disabled!' : 'Crashed in the alpine terrain!';
       } else if (p.fuel <= 0 && !p.onGround) {
         p.speed *= (1 - dt * 0.1);
       } else if (state.ringsPassed >= MISSION.ringCount) {
@@ -292,11 +304,14 @@ export function createWorld(random) {
           p.z > -50 && p.z < MISSION.runwayLength && p.onGround && p.speed < 55;
         if (onRunway) {
           state.landed = true;
+          state.landingGrade = gradeLanding(p);
           state.screen = SCREEN_WIN;
           state.events |= EVENT_WIN;
+          state.message = '';
+          state.messageTimer = 0;
           state.score += Math.round(state.timeLeft * 10) + Math.round(p.fuel * 5);
         } else {
-          state.message = 'Return to runway 09 and land below 55 m/s!';
+          state.message = 'Return to runway 27 and land below 55 m/s!';
           state.messageTimer = 0.8;
         }
       }
@@ -325,9 +340,9 @@ export function createWorld(random) {
     tracers.push({ x: p.x, y: p.y, z: p.z, tx: drone.x, ty: drone.y, tz: drone.z, life: 0.12, maxLife: 0.12, friendly: true });
     if (drone.hp <= 0) {
       drone.destroyed = true;
-      state.score += 250;
+      state.score += 300;
       state.events |= EVENT_DRONE_DOWN;
-      state.message = 'Drone destroyed!  +250';
+      state.message = 'Jammer disabled!  +300';
       state.messageTimer = 2.5;
       spawnParticles(drone.x, drone.y, drone.z, 30, 'fire');
     }

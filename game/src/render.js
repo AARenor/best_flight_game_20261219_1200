@@ -1,4 +1,4 @@
-// Canvas presentation only: projected canyon terrain, chase aircraft, mission props and HUD.
+// Canvas presentation only: projected alpine terrain, chase rescue aircraft and mission HUD.
 // All animation uses world elapsed time, so a seeded shot renders the same pixels on every run.
 import { DRONE, FONT, MONO, MISSION, PALETTE, PLANE, VIEW } from './config.js';
 import { SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE, SCREEN_WIN } from './world.js';
@@ -85,14 +85,14 @@ export function createRenderer(canvas, terrainHeightAt) {
     ctx.fillRect(0, 0, W, H);
 
     ctx.save();
-    ctx.globalAlpha = 0.35;
-    ctx.fillStyle = '#ffe9c7';
-    for (let i = 0; i < 34; i += 1) {
-      const x = (i * 193 + 37) % W;
-      const y = 22 + (i * 47) % 190;
-      const twinkle = 0.5 + 0.5 * Math.sin(time * 0.7 + i);
-      ctx.globalAlpha = 0.08 + twinkle * 0.16;
-      ctx.fillRect(x, y, 2, 2);
+    ctx.globalAlpha = 0.2;
+    ctx.fillStyle = '#ffffff';
+    for (let i = 0; i < 12; i += 1) {
+      const x = (i * 173 + 41) % W;
+      const y = 36 + (i * 31) % 150;
+      ctx.beginPath();
+      ctx.ellipse(x, y, 46 + (i % 3) * 15, 7 + (i % 2) * 3, 0, 0, TAU);
+      ctx.fill();
     }
     ctx.restore();
 
@@ -113,8 +113,8 @@ export function createRenderer(canvas, terrainHeightAt) {
       const x = ((i * 239 + time * (4 + i)) % (W + 300)) - 150;
       const y = 116 + (i % 3) * 54 + Math.sin(i * 2.1) * 18;
       ctx.save();
-      ctx.globalAlpha = 0.12 + (i % 2) * 0.05;
-      ctx.fillStyle = '#ffd7b0';
+      ctx.globalAlpha = 0.2 + (i % 2) * 0.06;
+      ctx.fillStyle = '#ffffff';
       ctx.beginPath();
       ctx.ellipse(x, y, 92 + i * 7, 13 + (i % 2) * 5, -0.08, 0, TAU);
       ctx.ellipse(x + 54, y - 9, 58, 12, 0.08, 0, TAU);
@@ -147,9 +147,9 @@ export function createRenderer(canvas, terrainHeightAt) {
       ctx.fill();
     }
     ctx.save();
-    ctx.globalAlpha = 0.28;
-    ctx.strokeStyle = '#e5b4a0';
-    ctx.lineWidth = 2;
+    ctx.globalAlpha = 0.62;
+    ctx.strokeStyle = '#f4fbff';
+    ctx.lineWidth = 3;
     for (let i = 0; i < 9; i += 1) {
       const x = 70 + i * 137 - (cam.x * 0.08) % 137;
       const y = H * 0.43 + (i % 3) * 22;
@@ -165,7 +165,7 @@ export function createRenderer(canvas, terrainHeightAt) {
   function drawTerrain(cam) {
     const horizon = H * 0.43 + cam.pitch * 90;
     const ground = ctx.createLinearGradient(0, horizon, 0, H);
-    ground.addColorStop(0, '#385058');
+    ground.addColorStop(0, PALETTE.groundAlt);
     ground.addColorStop(0.35, PALETTE.groundLight);
     ground.addColorStop(1, PALETTE.ground);
     ctx.fillStyle = ground;
@@ -184,7 +184,7 @@ export function createRenderer(canvas, terrainHeightAt) {
         const d = project(x, terrainHeightAt(x, near), near, cam);
         if (!a || !b || !c || !d) continue;
         const shade = Math.sin(x * 0.037 + far * 0.021) * 0.5 + 0.5;
-        ctx.fillStyle = shade > 0.55 ? '#2d5052' : shade > 0.25 ? '#264448' : '#1d383e';
+        ctx.fillStyle = shade > 0.55 ? PALETTE.groundLight : shade > 0.25 ? PALETTE.groundAlt : PALETTE.ground;
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
@@ -195,8 +195,8 @@ export function createRenderer(canvas, terrainHeightAt) {
       }
     }
     ctx.save();
-    ctx.globalAlpha = 0.24;
-    ctx.strokeStyle = '#78a093';
+    ctx.globalAlpha = 0.35;
+    ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1;
     for (const z of rows) {
       let previous = null;
@@ -226,7 +226,7 @@ export function createRenderer(canvas, terrainHeightAt) {
       const c = project(half, y, z2, cam);
       const d = project(-half, y, z2, cam);
       if (!a || !b || !c || !d) continue;
-      ctx.fillStyle = Math.floor(z / 20) % 2 ? '#253138' : PALETTE.runway;
+      ctx.fillStyle = Math.floor(z / 20) % 2 ? '#4c5b60' : PALETTE.runway;
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.closePath(); ctx.fill();
     }
     ctx.save();
@@ -257,7 +257,7 @@ export function createRenderer(canvas, terrainHeightAt) {
     }
     ctx.restore();
     const marker = project(0, y + 0.4, Math.max(start + 20, 70), cam);
-    if (marker && marker.scale > 1.5) label('09', marker.x, marker.y, clamp(marker.scale * 2.2, 12, 30), PALETTE.runwayLine, 'center');
+    if (marker && marker.scale > 1.5) label('27', marker.x, marker.y, clamp(marker.scale * 2.2, 12, 30), PALETTE.runwayLine, 'center');
   }
 
   function thirty() { return 30; }
@@ -270,9 +270,9 @@ export function createRenderer(canvas, terrainHeightAt) {
     const color = ring.passed ? PALETTE.ringPassed : PALETTE.ring;
     ctx.save();
     const glow = ctx.createRadialGradient(point.x, point.y, radius * 0.2, point.x, point.y, radius * 1.35);
-    glow.addColorStop(0, 'rgba(85,242,208,0.02)');
-    glow.addColorStop(0.72, ring.passed ? 'rgba(65,97,106,0.08)' : 'rgba(85,242,208,0.18)');
-    glow.addColorStop(1, 'rgba(85,242,208,0)');
+    glow.addColorStop(0, 'rgba(255,209,102,0.03)');
+    glow.addColorStop(0.72, ring.passed ? 'rgba(124,154,164,0.10)' : 'rgba(255,209,102,0.22)');
+    glow.addColorStop(1, 'rgba(255,209,102,0)');
     ctx.fillStyle = glow;
     ctx.beginPath(); ctx.arc(point.x, point.y, radius * 1.35, 0, TAU); ctx.fill();
     ctx.strokeStyle = color;
@@ -295,7 +295,7 @@ export function createRenderer(canvas, terrainHeightAt) {
     if (!ring.passed && radius > 12) {
       const distance = Math.round(Math.hypot(ring.x - state.plane.x, ring.z - state.plane.z));
       panel(point.x - 62, point.y - radius - 42, 124, 28, color, 0.82);
-      label('RING ' + String(ring.index + 1).padStart(2, '0') + '  ' + distance + 'm', point.x, point.y - radius - 28, 13, color, 'center');
+      label('BEACON ' + String(ring.index + 1).padStart(2, '0') + '  ' + distance + 'm', point.x, point.y - radius - 28, 13, color, 'center');
       label(String(ring.index + 1), point.x, point.y, clamp(radius * 0.34, 16, 34), PALETTE.text, 'center');
     }
   }
@@ -324,7 +324,7 @@ export function createRenderer(canvas, terrainHeightAt) {
     panel(point.x - width / 2, point.y -  thirty() * scale, width, 13, PALETTE.droneDark, 0.8);
     ctx.fillStyle = PALETTE.drone;
     ctx.fillRect(point.x - width / 2 + 2, point.y -  thirty() * scale + 2, (width - 4) * clamp(drone.hp / DRONE.maxHp, 0, 1), 9);
-    label('RAIDER ' + Math.max(0, Math.round(drone.hp)) + ' HP', point.x, point.y -  thirty() * scale - 10, 12, PALETTE.drone, 'center');
+    label('JAMMER ' + Math.max(0, Math.round(drone.hp)) + ' HP', point.x, point.y -  thirty() * scale - 10, 12, PALETTE.drone, 'center');
   }
 
   function drawTracers(tracers, cam) {
@@ -381,7 +381,7 @@ export function createRenderer(canvas, terrainHeightAt) {
       ctx.beginPath(); ctx.moveTo(-8, 48); ctx.lineTo(0, 88 + plane.throttle * 16); ctx.lineTo(8, 48); ctx.closePath(); ctx.fill();
     }
     const wing = ctx.createLinearGradient(-100, 0, 100, 0);
-    wing.addColorStop(0, '#c9d7d2'); wing.addColorStop(0.5, PALETTE.planeWing); wing.addColorStop(1, '#c9d7d2');
+    wing.addColorStop(0, '#d7e5e7'); wing.addColorStop(0.5, PALETTE.planeWing); wing.addColorStop(1, '#d7e5e7');
     ctx.fillStyle = wing;
     ctx.beginPath(); ctx.moveTo(-104, 4); ctx.lineTo(-22,-13); ctx.lineTo(22,-13); ctx.lineTo(104,4);
     ctx.lineTo(104,15); ctx.lineTo(22,7); ctx.lineTo(-22,7); ctx.lineTo(-104,15); ctx.closePath(); ctx.fill();
@@ -390,19 +390,20 @@ export function createRenderer(canvas, terrainHeightAt) {
     ctx.fillStyle = PALETTE.planeBody;
     ctx.beginPath(); ctx.moveTo(0,-74); ctx.lineTo(13,-40); ctx.lineTo(15,28); ctx.lineTo(8,58);
     ctx.lineTo(-8,58); ctx.lineTo(-15,28); ctx.lineTo(-13,-40); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#f58a62';
+    ctx.fillStyle = '#ffb703';
     ctx.beginPath(); ctx.moveTo(0,-70); ctx.lineTo(5,-38); ctx.lineTo(0,-28); ctx.lineTo(-5,-38); ctx.closePath(); ctx.fill();
     ctx.fillStyle = PALETTE.planeGlass;
     ctx.beginPath(); ctx.ellipse(0, -35, 8, 14, 0, 0, TAU); ctx.fill();
-    ctx.strokeStyle = '#d9ffff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, -35, 8, Math.PI, TAU); ctx.stroke();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, -35, 8, Math.PI, TAU); ctx.stroke();
     ctx.fillStyle = PALETTE.planeWing;
     ctx.beginPath(); ctx.moveTo(-44,40); ctx.lineTo(44,40); ctx.lineTo(44,48); ctx.lineTo(-44,48); ctx.closePath(); ctx.fill();
     ctx.fillStyle = PALETTE.planeDark;
     ctx.beginPath(); ctx.moveTo(0,32); ctx.lineTo(0,62); ctx.lineTo(-13,52); ctx.lineTo(-13,40); ctx.closePath(); ctx.fill();
     ctx.beginPath(); ctx.moveTo(0,32); ctx.lineTo(0,62); ctx.lineTo(13,52); ctx.lineTo(13,40); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#b83e35';
+    ctx.fillStyle = '#d1495b';
     ctx.fillRect(-72, 18, 22, 12); ctx.fillRect(50, 18, 22, 12);
-    ctx.fillStyle = PALETTE.text; ctx.font = 'bold 10px ' + MONO; ctx.textAlign = 'center'; ctx.fillText('CV-07', 0, 22);
+    ctx.fillRect(-3, -4, 6, 20); ctx.fillRect(-10, 3, 20, 6);
+    ctx.fillStyle = PALETTE.text; ctx.font = 'bold 10px ' + MONO; ctx.textAlign = 'center'; ctx.fillText('NR-27', 0, 22);
     const blink = Math.sin(time * 5) > 0 ? 1 : 0.35;
     ctx.save(); ctx.globalAlpha = blink; ctx.fillStyle = '#ff5b62'; ctx.beginPath(); ctx.arc(-103, 8, 4, 0, TAU); ctx.fill();
     ctx.fillStyle = '#65ffb0'; ctx.beginPath(); ctx.arc(103, 8, 4, 0, TAU); ctx.fill(); ctx.restore();
@@ -412,7 +413,7 @@ export function createRenderer(canvas, terrainHeightAt) {
       ctx.restore();
     }
     ctx.restore();
-    label('CV-07  COURIER', px, py + 100, 12, PALETTE.textDim, 'center');
+    label('NR-27  RESCUE', px, py + 100, 12, PALETTE.textDim, 'center');
   }
 
   function drawGauge(cx, cy, radius, fraction, name, value, color) {
@@ -449,8 +450,8 @@ export function createRenderer(canvas, terrainHeightAt) {
     ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, radius, 0, TAU); ctx.clip();
     ctx.translate(cx, cy); ctx.rotate(-roll * 0.45);
     const offset = pitch * 70;
-    ctx.fillStyle = '#37647b'; ctx.fillRect(-radius * 1.5, -radius * 1.5 + offset, radius * 3, radius * 1.5);
-    ctx.fillStyle = '#6b4c3d'; ctx.fillRect(-radius * 1.5, offset, radius * 3, radius * 1.5);
+    ctx.fillStyle = '#6b9fc4'; ctx.fillRect(-radius * 1.5, -radius * 1.5 + offset, radius * 3, radius * 1.5);
+    ctx.fillStyle = '#e8f1ed'; ctx.fillRect(-radius * 1.5, offset, radius * 3, radius * 1.5);
     ctx.strokeStyle = PALETTE.text; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-radius, offset); ctx.lineTo(radius, offset); ctx.stroke();
     ctx.restore();
     ctx.strokeStyle = PALETTE.hud; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, radius, 0, TAU); ctx.stroke();
@@ -464,13 +465,13 @@ export function createRenderer(canvas, terrainHeightAt) {
     const heading = ((p.heading * 180 / Math.PI) % 360 + 360) % 360;
     const directions = ['N','NE','E','SE','S','SW','W','NW'];
     panel(20, 18, 326, 86);
-    label('CINDER VECTOR', 36, 43, 23, PALETTE.hud);
-    label('SUNSET COURIER  //  RUN 09', 36, 67, 12, PALETTE.textDim);
+    label('NORTHSTAR RESCUE', 36, 43, 23, PALETTE.hud);
+    label('ALPINE MEDICAL RELIEF  //  RUN 27', 36, 67, 12, PALETTE.textDim);
     for (let i = 0; i < MISSION.ringCount; i += 1) {
       ctx.fillStyle = i < state.ringsPassed ? PALETTE.hud : PALETTE.panelEdge;
       ctx.fillRect(36 + i * 66, 84, 52, 7);
     }
-    label('RINGS ' + state.ringsPassed + '/' + MISSION.ringCount, 330, 88, 11, PALETTE.textDim, 'right');
+    label('BEACONS ' + state.ringsPassed + '/' + MISSION.ringCount, 330, 88, 11, PALETTE.textDim, 'right');
 
     panel(W / 2 - 190, 18, 380, 66);
     label(directions[Math.round(heading / 45) % 8] + '  ' + String(Math.round(heading) % 360).padStart(3, '0') + '°', W / 2, 43, 22, PALETTE.text, 'center');
@@ -499,17 +500,20 @@ export function createRenderer(canvas, terrainHeightAt) {
     label('ATTITUDE', W / 2, 694, 11, PALETTE.textDim, 'center');
 
     panel(W - 352, 548, 330, 150);
-    label('MISSION // CINDER RUN', W - 334, 570, 13, PALETTE.hud);
+    label('MISSION // NORTHSTAR RELIEF', W - 334, 570, 13, PALETTE.hud);
     const next = state.rings.find((ring) => !ring.passed);
-    if (next) {
+    if (state.screen === SCREEN_WIN) {
+      label('MISSION COMPLETE  ·  GRADE ' + (state.landingGrade || 'A'), W - 334, 600, 15, PALETTE.hud);
+      label('Relief delivered  ·  runway 27 secured.', W - 334, 624, 12, PALETTE.textDim, 'left', FONT);
+    } else if (next) {
       const distance = Math.round(Math.hypot(next.x - p.x, next.z - p.z));
-      label('NEXT  RING ' + String(next.index + 1).padStart(2, '0') + '  ·  ' + distance + 'm', W - 334, 600, 16, PALETTE.text);
-      label('Fly the cyan gate; watch canyon clearance.', W - 334, 624, 12, PALETTE.textDim, 'left', FONT);
+      label('NEXT  BEACON ' + String(next.index + 1).padStart(2, '0') + '  ·  ' + distance + 'm', W - 334, 600, 16, PALETTE.text);
+      label('Fly the amber beacon; watch ridge clearance.', W - 334, 624, 12, PALETTE.textDim, 'left', FONT);
     } else {
-      label('ALL RINGS CLEAR  ·  RETURN TO 09', W - 334, 600, 15, PALETTE.fuel);
-      label('Reduce throttle and settle on the runway.', W - 334, 624, 12, PALETTE.textDim, 'left', FONT);
+      label('ALL BEACONS CLEAR  ·  RETURN TO 27', W - 334, 600, 15, PALETTE.fuel);
+      label('Reduce throttle and settle on runway 27.', W - 334, 624, 12, PALETTE.textDim, 'left', FONT);
     }
-    label(state.drone.destroyed ? 'RAIDER  //  DOWN' : state.drone.active ? 'RAIDER  //  ACTIVE ' + Math.round(state.drone.hp) + ' HP' : 'RAIDER  //  STANDBY', W - 334, 654, 12, state.drone.active && !state.drone.destroyed ? PALETTE.drone : PALETTE.textDim);
+    label(state.drone.destroyed ? 'JAMMER  //  DOWN' : state.drone.active ? 'JAMMER  //  ACTIVE ' + Math.round(state.drone.hp) + ' HP' : 'JAMMER  //  STANDBY', W - 334, 654, 12, state.drone.active && !state.drone.destroyed ? PALETTE.drone : PALETTE.textDim);
     label('W/S THR  ·  MOUSE/I-K PITCH  ·  A-D ROLL  ·  F FIRE', W - 334, 680, 10, PALETTE.textDim);
 
     if (next) {
@@ -529,21 +533,22 @@ export function createRenderer(canvas, terrainHeightAt) {
   function drawOverlay(state, screen, best) {
     if (screen === SCREEN_TITLE) {
       panel(W / 2 - 282, 126, 564, 116, PALETTE.hud, 0.9);
-      label('CINDER VECTOR', W / 2, 151, 28, PALETTE.hud, 'center', FONT);
-      label('Clear three canyon rings, then recover the courier on runway 09.', W / 2, 181, 15, PALETTE.text, 'center', FONT);
+      label('NORTHSTAR RESCUE', W / 2, 151, 28, PALETTE.hud, 'center', FONT);
+      label('Clear three medical beacons, then land the relief plane on runway 27.', W / 2, 181, 15, PALETTE.text, 'center', FONT);
       label('W/S throttle  ·  mouse or I/K pitch  ·  A/D roll  ·  F fire', W / 2, 205, 12, PALETTE.textDim, 'center');
       label('SPACE / CLICK TO LAUNCH', W / 2, 228, 14, PALETTE.fuel, 'center');
     } else if (screen === SCREEN_WIN) {
-      panel(W / 2 - 280, 126, 560, 126, PALETTE.hud, 0.92);
-      label('COURIER RECOVERED', W / 2, 153, 27, PALETTE.hud, 'center', FONT);
-      label('RUNWAY 09  //  MISSION COMPLETE', W / 2, 181, 15, PALETTE.text, 'center');
+      panel(W / 2 - 280, 126, 560, 150, PALETTE.hud, 0.92);
+      label('RELIEF DELIVERED', W / 2, 153, 27, PALETTE.hud, 'center', FONT);
+      label('RUNWAY 27  //  MISSION COMPLETE', W / 2, 181, 15, PALETTE.text, 'center');
       label('SCORE ' + state.score + '   ·   FUEL ' + Math.round(state.plane.fuel) + '%   ·   TIME ' + Math.ceil(state.timeLeft) + 's   ·   BEST ' + best, W / 2, 207, 14, PALETTE.fuel, 'center');
-      label('SPACE / CLICK TO FLY AGAIN', W / 2, 234, 13, PALETTE.textDim, 'center');
+      label('LANDING GRADE ' + (state.landingGrade || 'A') + '   ·   DAMAGE ' + Math.round(state.plane.damage) + '%   ·   BEACONS ' + state.ringsPassed + '/' + MISSION.ringCount, W / 2, 232, 13, PALETTE.text, 'center');
+      label('SPACE / CLICK TO FLY AGAIN', W / 2, 258, 13, PALETTE.textDim, 'center');
     } else if (screen === SCREEN_OVER) {
       panel(W / 2 - 260, 126, 520, 112, PALETTE.hudWarn, 0.92);
-      label('SORTIE LOST', W / 2, 153, 27, PALETTE.hudWarn, 'center', FONT);
-      label(state.message || 'The canyon wins this round.', W / 2, 183, 16, PALETTE.text, 'center', FONT);
-      label('RINGS ' + state.ringsPassed + '/' + MISSION.ringCount + '  ·  SCORE ' + state.score + '  ·  SPACE TO RETRY', W / 2, 214, 13, PALETTE.textDim, 'center');
+      label('RESCUE FAILED', W / 2, 153, 27, PALETTE.hudWarn, 'center', FONT);
+      label(state.message || 'The alpine terrain wins this round.', W / 2, 183, 16, PALETTE.text, 'center', FONT);
+      label('BEACONS ' + state.ringsPassed + '/' + MISSION.ringCount + '  ·  SCORE ' + state.score + '  ·  SPACE TO RETRY', W / 2, 214, 13, PALETTE.textDim, 'center');
     } else if (screen === SCREEN_PAUSED) {
       panel(W / 2 - 170, 126, 340, 70, PALETTE.hud, 0.9);
       label('PAUSED', W / 2, 153, 25, PALETTE.hud, 'center');

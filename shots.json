@@ -10,5 +10,9 @@
   {
     "name": "3-end.jpg",
     "query": "?shot=end&seed=1"
+  },
+  {
+    "name": "4-damage.jpg",
+    "query": "?shot=damage&seed=1"
   }
 ]
