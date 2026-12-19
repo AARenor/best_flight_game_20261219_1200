@@ -1,4 +1,4 @@
-// Northstar Rescue: daylight alpine flight, mission tuning and original palette.
+// Northstar Whiteout: daylight alpine flight, mission tuning and original palette.
 // World axes: X east, Y up, Z north (forward); the renderer chases the rescue plane.
 export const VIEW = { width: 1280, height: 720, fov: 1050, camBack: 58, camUp: 16 };
 export const STEP = 1 / 60;
@@ -6,10 +6,10 @@ export const STEP = 1 / 60;
 export const PLANE = {
   maxThrust: 38, idleThrust: 2, drag: 0.00105,
   liftFactor: 0.78, gravity: 12, turnRate: 1.5,
-  pitchRate: 1.1, rollRate: 2.6, stallSpeed: 26,
+  pitchRate: 1.1, rollRate: 2.6, stallSpeed: 40,
   maxSpeed: 145, minSpeed: 0,
-  fuelBurnIdle: 0.055, fuelBurnFull: 0.68,
-  maxFuel: 100, maxDamage: 100, crashSpeed: 120, terrainDamage: 0.12, radius: 3.5,
+  fuelBurnIdle: 0.055, fuelBurnFull: 0.9,
+  maxFuel: 100, maxDamage: 100, crashSpeed: 80, terrainDamage: 0.12, radius: 3.5,
 };
 
 export const RING = { radius: 26, tube: 1.6, points: 150 };

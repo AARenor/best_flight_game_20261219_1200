@@ -19,7 +19,7 @@ export function createInput(target) {
     held.add(event.code);
     if (event.code === 'Space' || event.code === 'Enter') actions |= ACTION_CONFIRM;
     else if (event.code === 'KeyP' || event.code === 'Escape') actions |= ACTION_PAUSE;
-    else if (event.code === 'KeyF' || event.code === 'KeyJ') actions |= ACTION_FIRE;
+    else if (event.code === 'KeyF') actions |= ACTION_FIRE;
     else if (event.code === 'KeyE') actions |= ACTION_FLARE;
   });
   window.addEventListener('keyup', (event) => { held.delete(event.code); });
@@ -38,16 +38,23 @@ export function createInput(target) {
   target.addEventListener('pointerleave', () => { mouseActive = false; });
   const axis = (positive, negative) => (positive.some((k) => held.has(k)) ? 1 : 0) -
     (negative.some((k) => held.has(k)) ? 1 : 0);
+  const pointerAxis = (value) => {
+    const deadzone = 0.08;
+    const magnitude = Math.abs(value);
+    if (magnitude <= deadzone) return 0;
+    const scaled = (magnitude - deadzone) / (1 - deadzone);
+    return Math.sign(value) * scaled * scaled * (3 - 2 * scaled);
+  };
   return {
     throttleAxis() { return axis(['KeyW'], ['KeyS']); },
     pitchAxis() {
       let value = axis(['KeyI', 'ArrowUp'], ['KeyK', 'ArrowDown']);
-      if (mouseActive && value === 0) value = -mouseY * 0.85;
+      if (mouseActive && value === 0) value = pointerAxis(-mouseY);
       return Math.max(-1, Math.min(1, value));
     },
     rollAxis() {
       let value = axis(['KeyD', 'ArrowRight', 'KeyL'], ['KeyA', 'ArrowLeft', 'KeyJ']);
-      if (mouseActive && value === 0) value = mouseX * 0.85;
+      if (mouseActive && value === 0) value = pointerAxis(mouseX);
       return Math.max(-1, Math.min(1, value));
     },
     takeActions() { const taken = actions; actions = 0; return taken; },

@@ -1,4 +1,4 @@
-// Northstar Rescue rules: alpine terrain, medical beacon gates, a jammer drone,
+// Northstar Whiteout rules: alpine terrain, medical beacon gates, a jammer drone,
 // fuel, damage, collisions and the runway recovery. step() advances one fixed step
 // and returns event bit flags; this module has no drawing or browser dependency.
 import { DRONE, MISSION, PLANE, RING, TERRAIN, WEATHER } from './config.js';
@@ -22,9 +22,26 @@ export const SCREEN_OVER = 'over';
 function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 export function gradeLanding(plane) {
-  if (plane.damage < 30 && plane.speed < 35) return 'A';
-  if (plane.damage < 65 && plane.speed < 50) return 'B';
+  if (plane.damage < 30 && plane.speed < 45) return 'A';
+  if (plane.damage < 65 && plane.speed < 55) return 'B';
   return 'C';
+}
+
+export function weatherWhiteoutAt(elapsed) {
+  const exposure = clamp((elapsed - 8) / 18, 0, 1);
+  const squall = 0.5 + 0.5 * Math.sin(elapsed * 0.105 - 1.2);
+  return exposure * (0.25 + 0.65 * squall);
+}
+
+// Flares cut obscuration for the pilot but also restore the jammer's accuracy.
+export function visibilityObscured(weather) {
+  const whiteout = clamp(weather?.whiteout ?? 0, 0, 1);
+  const flare = clamp((weather?.flareTimer ?? 0) * 2, 0, 1);
+  return whiteout * (1 - flare * 0.68);
+}
+
+export function recoveryBonus(state) {
+  return Math.round(state.timeLeft * 10) + Math.round(state.plane.fuel * 5);
 }
 
 export function createWorld(random) {
@@ -134,16 +151,14 @@ export function createWorld(random) {
 
     const weather = state.weather;
     weather.flareTimer = Math.max(0, weather.flareTimer - dt);
-    // Ambient squalls are independent of flare visibility and consume no random values.
-    const exposure = clamp((state.elapsed - 8) / 18, 0, 1);
-    const squall = 0.5 + 0.5 * Math.sin(state.elapsed * 0.105 - 1.2);
-    weather.whiteout = exposure * (0.25 + 0.65 * squall);
+    // Flares change visibility, not the deterministic weather front.
+    weather.whiteout = weatherWhiteoutAt(state.elapsed);
 
     const p = plane;
     const throttleTarget = clamp(controls.throttle, 0, 1);
     p.throttle += (throttleTarget - p.throttle) * Math.min(1, dt * 3);
 
-    const thrust = PLANE.idleThrust + p.throttle * PLANE.maxThrust;
+    const thrust = (p.fuel > 0 || harmless) ? PLANE.idleThrust + p.throttle * PLANE.maxThrust : 0;
     const drag = PLANE.drag * p.speed * p.speed;
     p.speed += (thrust - drag) * dt;
     p.speed = clamp(p.speed, 0, PLANE.maxSpeed);
@@ -157,11 +172,11 @@ export function createWorld(random) {
     // return toward level when the pilot releases the controls.
     p.pitch += controls.pitch * PLANE.pitchRate * authority * dt;
     p.pitch = clamp(p.pitch, -0.55, 0.55);
-    p.pitch *= (1 - dt * (Math.abs(controls.pitch) > 0.05 ? 0.35 : 2.2));
+    p.pitch *= 1 - dt * (2.2 - 1.85 * Math.min(1, Math.abs(controls.pitch)));
 
     p.roll += controls.roll * PLANE.rollRate * authority * dt;
     p.roll = clamp(p.roll, -0.9, 0.9);
-    p.roll *= (1 - dt * (Math.abs(controls.roll) > 0.05 ? 0.5 : 2.8));
+    p.roll *= 1 - dt * (2.8 - 2.3 * Math.min(1, Math.abs(controls.roll)));
 
     p.heading += p.roll * PLANE.turnRate * authority * dt;
     p.heading = Math.atan2(Math.sin(p.heading), Math.cos(p.heading));
@@ -220,12 +235,6 @@ export function createWorld(random) {
       p.onGround = false;
     }
 
-    if (!p.onGround && p.y < groundH + 1.0 && !harmless) {
-      p.crashed = true;
-      state.events |= EVENT_CRASH;
-      spawnParticles(p.x, p.y, p.z, 40, 'fire');
-    }
-
     if (p.y > 180) { p.y = 180; p.vy = Math.min(0, p.vy); }
 
     if (!harmless && p.damage >= PLANE.maxDamage && !p.crashed) {
@@ -269,7 +278,7 @@ export function createWorld(random) {
           if (dist < DRONE.range) {
             state.events |= EVENT_FIRE;
             tracers.push({ x: drone.x, y: drone.y, z: drone.z, tx: p.x, ty: p.y, tz: p.z, life: 0.15, maxLife: 0.15 });
-            if (random() < DRONE.hitChance) {
+            if (random() < DRONE.hitChance * (1 - visibilityObscured(weather) * 0.65)) {
               const dmg = Math.round(DRONE.damageMin + random() * (DRONE.damageMax - DRONE.damageMin));
               p.damage = Math.min(PLANE.maxDamage, p.damage + dmg);
               addDamageNumber(p.x, p.y + 6, p.z, dmg);
@@ -312,6 +321,10 @@ export function createWorld(random) {
         state.message = p.damage >= PLANE.maxDamage ? 'Rescue plane disabled!' : 'Crashed in the alpine terrain!';
       } else if (p.fuel <= 0 && !p.onGround) {
         p.speed *= (1 - dt * 0.1);
+        if (state.messageTimer <= 0) {
+          state.message = 'Fuel exhausted  ·  glide to runway!';
+          state.messageTimer = 2;
+        }
       } else if (state.ringsPassed >= MISSION.ringCount) {
         drone.active = false;
         const onRunway = Math.abs(p.x) < MISSION.runwayWidth / 2 &&
@@ -323,9 +336,9 @@ export function createWorld(random) {
           state.events |= EVENT_WIN;
           state.message = '';
           state.messageTimer = 0;
-          state.score += Math.round(state.timeLeft * 10) + Math.round(p.fuel * 5);
+          state.score += recoveryBonus(state);
         } else if (state.messageTimer <= 0) {
-          state.message = 'Return to runway 27 and land below 55 m/s!';
+          state.message = 'Return to runway 27 and land below 107 KT!';
           state.messageTimer = 0.8;
         }
       }
@@ -365,7 +378,8 @@ export function createWorld(random) {
     const p = plane;
     const dx = drone.x - p.x, dy = drone.y - p.y, dz = drone.z - p.z;
     const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-    if (dist > 180) return false;
+    const range = 180 * (1 - visibilityObscured(state.weather) * 0.45);
+    if (dist > range) return false;
     const forwardX = Math.sin(p.heading), forwardZ = Math.cos(p.heading);
     const dot = (dx * forwardX + dz * forwardZ) / (dist || 1);
     if (dot < 0.85) return false;

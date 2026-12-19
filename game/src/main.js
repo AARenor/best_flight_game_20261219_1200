@@ -41,6 +41,7 @@ function runGame() {
   let screen = SCREEN_TITLE;
   let last = performance.now();
   let accumulator = 0;
+  let throttleCommand = 0;
   function frame(now) {
     const dt = Math.min(MAX_FRAME, (now - last) / 1000);
     last = now;
@@ -49,9 +50,10 @@ function runGame() {
       audio.start();
       if (screen === SCREEN_TITLE || screen === SCREEN_OVER || screen === SCREEN_WIN) {
         world.reset();
+        throttleCommand = world.state.plane.throttle;
         world.state.screen = SCREEN_PLAY;
         screen = SCREEN_PLAY;
-        announce('Northstar Rescue airborne. Clear three medical beacons, then recover on runway 27.');
+        announce('Northstar Whiteout airborne. Clear three medical beacons, then recover on runway 27.');
       }
     }
     if (actions & ACTION_PAUSE) {
@@ -69,8 +71,8 @@ function runGame() {
       while (accumulator >= STEP && screen === SCREEN_PLAY) {
         accumulator -= STEP;
         const direction = input.throttleAxis();
-        const throttle = Math.max(0, Math.min(1, world.state.plane.throttle + direction * STEP * 1.4));
-        const events = world.step(STEP, { throttle, pitch: input.pitchAxis(), roll: input.rollAxis() }, false);
+        throttleCommand = Math.max(0, Math.min(1, throttleCommand + direction * STEP * 1.4));
+        const events = world.step(STEP, { throttle: throttleCommand, pitch: input.pitchAxis(), roll: input.rollAxis() }, false);
         if (events & EVENT_RING) audio.ring();
         if (events & EVENT_HIT) audio.hit();
         if (events & EVENT_STALL) audio.stall();

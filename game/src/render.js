@@ -1,7 +1,7 @@
 // Canvas presentation only: projected alpine terrain, chase rescue aircraft and mission HUD.
 // All animation uses world elapsed time, so a seeded shot renders the same pixels on every run.
 import { DRONE, FONT, MONO, MISSION, PALETTE, PLANE, VIEW } from './config.js';
-import { SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE, SCREEN_WIN } from './world.js';
+import { visibilityObscured, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE, SCREEN_WIN } from './world.js';
 
 const W = VIEW.width;
 const H = VIEW.height;
@@ -77,7 +77,7 @@ export function createRenderer(canvas, terrainHeightAt) {
     ctx.fillText(text, x, y);
   }
 
-  function drawSky(cam, time, weather = { whiteout: 0, flareTimer: 0 }) {
+  function drawSky(cam, time) {
     const gradient = ctx.createLinearGradient(0, 0, 0, H);
     gradient.addColorStop(0, '#254c69');
     gradient.addColorStop(0.42, '#75a9ba');
@@ -208,6 +208,12 @@ export function createRenderer(canvas, terrainHeightAt) {
       far = near;
       near = previous;
     }
+    const fog = ctx.createLinearGradient(0, horizon - 30, 0, horizon + 170);
+    fog.addColorStop(0, 'rgba(197,220,225,0.78)');
+    fog.addColorStop(0.45, 'rgba(197,220,225,0.32)');
+    fog.addColorStop(1, 'rgba(197,220,225,0)');
+    ctx.fillStyle = fog;
+    ctx.fillRect(0, horizon - 30, W, 200);
   }
 
   function drawRunway(cam) {
@@ -540,7 +546,7 @@ export function createRenderer(canvas, terrainHeightAt) {
     const next = state.rings.find((ring) => !ring.passed);
 
     panel(20, 18, 310, 114, PALETTE.panelEdge, 0.93);
-    label('NORTHSTAR / RESCUE', 36, 43, 23, PALETTE.text, 'left', FONT);
+    label('NORTHSTAR / WHITEOUT', 36, 43, 23, PALETTE.text, 'left', FONT);
     label('ALPINE MEDICAL AIRLIFT', 36, 68, 13, PALETTE.textDim);
     label('BEACONS', 36, 95, 13, PALETTE.hud);
     label(state.ringsPassed + ' / ' + MISSION.ringCount, 312, 95, 17, PALETTE.text, 'right');
@@ -569,6 +575,7 @@ export function createRenderer(canvas, terrainHeightAt) {
     label(String(state.score).padStart(5, '0'), W - 36, 79, 27, PALETTE.text, 'right');
 
     drawInstrument(20, 220, 'SPEED', Math.round(p.speed * 1.94), 'KT', p.speed / PLANE.maxSpeed);
+    drawInstrument(W / 2 - 92, 220, 'VERT SPEED', p.vy.toFixed(1), 'M/S', (p.vy + 42) / 84);
     drawInstrument(W - 204, 220, 'ALTITUDE', Math.round(altitude * 3.28), 'FT', altitude / 220);
 
     panel(20, 508, 310, 192, PALETTE.panelEdge, 0.93);
@@ -588,12 +595,15 @@ export function createRenderer(canvas, terrainHeightAt) {
       phase = 'ABORTED';
       objective = 'AIRCRAFT / MISSION LOST';
     } else if (next) {
-      const distance = Math.round(Math.hypot(next.x - p.x, next.z - p.z));
+      const distance = Math.round(Math.hypot(next.x - p.x, next.y - p.y, next.z - p.z));
       objective = 'BEACON ' + String(next.index + 1).padStart(2, '0') + ' / ' +
         String(MISSION.ringCount).padStart(2, '0') + '  ·  ' + distance + 'M';
     } else {
       phase = 'RETURN TO BASE';
-      objective = 'LAND ON RUNWAY 27';
+      const runwayZ = 170;
+      const runwayY = terrainHeightAt(0, runwayZ) + 1.5;
+      const distance = Math.round(Math.hypot(p.x, p.y - runwayY, p.z - runwayZ));
+      objective = 'RUNWAY 27  ·  ' + distance + 'M';
     }
     label('MISSION // ' + phase, W - 328, 529, 14,
       screen === SCREEN_OVER ? PALETTE.hudWarn : PALETTE.hud);
@@ -623,8 +633,8 @@ export function createRenderer(canvas, terrainHeightAt) {
       ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(8, 7); ctx.lineTo(-8, 7); ctx.closePath(); ctx.fill(); ctx.restore();
     }
     if (p.stall && screen === SCREEN_PLAY) {
-      panel(W / 2 - 164, 207, 328, 37, PALETTE.hudWarn, 0.95);
-      label('STALL  //  LOWER THE NOSE', W / 2, 225, 17, PALETTE.hudWarn, 'center');
+      panel(W / 2 - 164, 344, 328, 37, PALETTE.hudWarn, 0.95);
+      label('STALL  //  LOWER THE NOSE', W / 2, 362, 17, PALETTE.hudWarn, 'center');
     }
     if (screen === SCREEN_PLAY && state.messageTimer > 0 && state.message) {
       panel(W / 2 - 236, 122, 472, 40, PALETTE.hud, 0.94);
@@ -636,7 +646,7 @@ export function createRenderer(canvas, terrainHeightAt) {
     if (screen === SCREEN_TITLE) {
       panel(W / 2 - 300, 126, 600, 198, PALETTE.hud, 0.96);
       label('FLIGHT 27  //  ALPINE MEDICAL AIRLIFT', W / 2, 149, 13, PALETTE.hud, 'center');
-      label('NORTHSTAR RESCUE', W / 2, 184, 36, PALETTE.text, 'center', FONT);
+      label('NORTHSTAR WHITEOUT', W / 2, 184, 36, PALETTE.text, 'center', FONT);
       label('A relief flight through the high mountains.', W / 2, 216, 17, PALETTE.textDim, 'center', FONT);
       label('CLEAR 3 BEACONS  /  LAND BELOW 107 KT', W / 2, 246, 15, PALETTE.text, 'center');
       ctx.fillStyle = PALETTE.hud; ctx.fillRect(W / 2 - 164, 273, 328, 34);
@@ -668,16 +678,21 @@ export function createRenderer(canvas, terrainHeightAt) {
 
   function draw(state, screen, best) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = PALETTE.skyTop; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const backdrop = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    backdrop.addColorStop(0, '#254c69');
+    backdrop.addColorStop(0.42, '#75a9ba');
+    backdrop.addColorStop(0.72, '#c5dcd9');
+    backdrop.addColorStop(1, '#f3d9b2');
+    ctx.fillStyle = backdrop; ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(view.scale, 0, 0, view.scale, view.ox, view.oy);
     const cam = cameraFor(state);
     const weather = state.weather;
     const whiteout = clamp(weather?.whiteout ?? 0, 0, 1);
     const flareTimer = Math.max(0, weather?.flareTimer ?? 0);
     const flare = clamp(flareTimer * 2, 0, 1);
-    const visibleWhiteout = whiteout * (1 - flare * 0.68);
+    const visibleWhiteout = visibilityObscured(weather);
     const flares = weather?.flares ?? 0;
-    drawSky(cam, state.elapsed, state.weather);
+    drawSky(cam, state.elapsed);
     drawMountains(cam);
     drawTerrain(cam);
     drawRunway(cam);
