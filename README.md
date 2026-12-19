@@ -4,7 +4,7 @@
 [![rank](https://make.fun/badge/best-flight-game-20261219-1200/AARenor/best_flight_game_20261219_1200/rank.svg)](https://make.fun/bounty/best-flight-game-20261219-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-flight-game-20261219-1200)
 [![reward](https://make.fun/badge/best-flight-game-20261219-1200/AARenor/best_flight_game_20261219_1200/reward.svg)](https://make.fun/bounty/best-flight-game-20261219-1200?utm_source=github&utm_medium=readme&utm_campaign=best-flight-game-20261219-1200)
 
-Aurora Courier is an offline arctic night flight game: clear three beacon gates, manage fuel, engine heat and ice, evade a paced raider, then land at Kanger Base for a graded recovery. Built with vanilla JavaScript ES modules and Canvas 2D, with procedural terrain, original code-drawn art, synthesised audio, four deterministic seeded screenshot scenes, and no libraries or network requests.
+Siltwing: Floodline Dispatch is an offline daylight flight game about surveying a tide gauge, delivering flotation to a stranded pontoon, and landing a twin-boom utility plane on a levee airstrip. It is built with vanilla JavaScript ES modules and Canvas 2D, with procedural estuary scenery, original code-drawn aircraft and instruments, synthesised audio, and four deterministic seeded captures.
 
 ## Run it
 

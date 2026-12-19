@@ -36,12 +36,13 @@ export function createAudio() {
     if (ctx && ctx.state === 'suspended') ctx.resume();
     started = true;
   }
-  function update(throttle, speed) {
+  function update(throttle, speed, active = true) {
     if (!ctx || !started) return;
     const t = ctx.currentTime;
+    const level = active ? 1 : 0;
     engine.frequency.setTargetAtTime(48 + throttle * 88 + speed * 0.25, t, 0.1);
-    engineGain.gain.setTargetAtTime(0.025 + throttle * 0.045, t, 0.1);
-    windGain.gain.setTargetAtTime(Math.min(0.07, speed * 0.00065), t, 0.2);
+    engineGain.gain.setTargetAtTime(level * (0.025 + throttle * 0.045), t, 0.1);
+    windGain.gain.setTargetAtTime(level * Math.min(0.07, speed * 0.00065), t, 0.2);
     windFilter.frequency.setTargetAtTime(280 + speed * 8, t, 0.2);
   }
   function beep(freq, duration, volume, type = 'square') {
