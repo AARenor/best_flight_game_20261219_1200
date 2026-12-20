@@ -1,69 +1,63 @@
-// Original WebAudio engine, wind and warning cues; no audio files or network.
+// Procedural turbines, wind and radio tones: no audio assets or requests.
 export function createAudio() {
-  let ctx = null;
-  let engine = null;
-  let engineGain = null;
+  let context = null;
+  let turbine = null;
+  let turbineGain = null;
   let windGain = null;
-  let windFilter = null;
-  let started = false;
-  function ensure() {
-    if (ctx) return;
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    ctx = new AC();
-    engine = ctx.createOscillator();
-    engine.type = 'sawtooth';
-    engine.frequency.value = 55;
-    engineGain = ctx.createGain();
-    engineGain.gain.value = 0;
-    engine.connect(engineGain).connect(ctx.destination);
-    engine.start();
-    const buffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < data.length; i += 1) data[i] = Math.random() * 2 - 1;
-    const noise = ctx.createBufferSource();
-    noise.buffer = buffer;
-    noise.loop = true;
-    windFilter = ctx.createBiquadFilter();
-    windFilter.type = 'lowpass';
-    windGain = ctx.createGain();
-    windGain.gain.value = 0;
-    noise.connect(windFilter).connect(windGain).connect(ctx.destination);
-    noise.start();
-  }
+  let filter = null;
   function start() {
-    ensure();
-    if (ctx && ctx.state === 'suspended') ctx.resume();
-    started = true;
+    if (!context) {
+      const Audio = window.AudioContext || window.webkitAudioContext;
+      if (!Audio) return;
+      context = new Audio();
+      turbine = context.createOscillator();
+      turbine.type = 'sawtooth';
+      turbineGain = context.createGain();
+      turbineGain.gain.value = 0;
+      turbine.connect(turbineGain).connect(context.destination);
+      turbine.start();
+      const buffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
+      const samples = buffer.getChannelData(0);
+      for (let i = 0; i < samples.length; i += 1) samples[i] = Math.random() * 2 - 1;
+      const wind = context.createBufferSource();
+      wind.buffer = buffer;
+      wind.loop = true;
+      filter = context.createBiquadFilter();
+      filter.type = 'lowpass';
+      windGain = context.createGain();
+      windGain.gain.value = 0;
+      wind.connect(filter).connect(windGain).connect(context.destination);
+      wind.start();
+    }
+    if (context.state === 'suspended') context.resume();
   }
-  function update(throttle, speed, active = true) {
-    if (!ctx || !started) return;
-    const t = ctx.currentTime;
-    const level = active ? 1 : 0;
-    engine.frequency.setTargetAtTime(48 + throttle * 88 + speed * 0.25, t, 0.1);
-    engineGain.gain.setTargetAtTime(level * (0.025 + throttle * 0.045), t, 0.1);
-    windGain.gain.setTargetAtTime(level * Math.min(0.07, speed * 0.00065), t, 0.2);
-    windFilter.frequency.setTargetAtTime(280 + speed * 8, t, 0.2);
-  }
-  function beep(freq, duration, volume, type = 'square') {
-    if (!ctx || !started) return;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = type;
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(volume, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
-    osc.connect(gain).connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + duration);
+  function tone(frequency, duration, level, type = 'sine') {
+    if (!context) return;
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    oscillator.type = type;
+    oscillator.frequency.setValueAtTime(frequency, context.currentTime);
+    gain.gain.setValueAtTime(level, context.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + duration);
+    oscillator.connect(gain).connect(context.destination);
+    oscillator.start();
+    oscillator.stop(context.currentTime + duration);
   }
   return {
-    start, update,
-    gate() { beep(880, 0.16, 0.07); setTimeout(() => beep(1320, 0.22, 0.06), 100); },
-    hit() { beep(105, 0.22, 0.12, 'sawtooth'); },
-    fire() { beep(220, 0.07, 0.045); },
-    vent() { beep(420, 0.25, 0.05, 'triangle'); },
-    win() { beep(660, 0.15, 0.07); setTimeout(() => beep(990, 0.15, 0.07), 150); setTimeout(() => beep(1320, 0.3, 0.07), 300); },
-    crash() { beep(70, 0.55, 0.14, 'sawtooth'); },
+    start,
+    update(throttle, speed, active) {
+      if (!context) return;
+      const t = context.currentTime;
+      turbine.frequency.setTargetAtTime(40 + throttle * 75 + speed * 0.19, t, 0.12);
+      turbineGain.gain.setTargetAtTime(active ? 0.014 + throttle * 0.025 : 0, t, 0.12);
+      windGain.gain.setTargetAtTime(active ? Math.min(0.045, speed * 0.0003) : 0, t, 0.2);
+      filter.frequency.setTargetAtTime(220 + speed * 6, t, 0.2);
+    },
+    fire() { tone(170, 0.1, 0.045, 'square'); },
+    gate() { tone(740, 0.17, 0.055, 'triangle'); setTimeout(() => tone(1110, 0.2, 0.045, 'triangle'), 100); },
+    hit() { tone(95, 0.28, 0.1, 'sawtooth'); },
+    decoy() { tone(380, 0.3, 0.045, 'triangle'); },
+    win() { tone(520, 0.2, 0.05, 'triangle'); setTimeout(() => tone(780, 0.35, 0.05, 'triangle'), 180); },
+    crash() { tone(55, 0.6, 0.12, 'sawtooth'); },
   };
 }

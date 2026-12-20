@@ -1,155 +1,50 @@
-// Staged views use the same world and renderer as a flight, without advancing
-// the simulation or depending on real-time input.
-import { DRONE, MISSION } from './config.js';
-import { gradeLanding, recoveryBonus, SCREEN_PLAY, SCREEN_TITLE, SCREEN_WIN } from './world.js';
-
-function stageStart(world) {
-  world.reset();
-  const state = world.state;
-  const p = state.plane;
-  p.x = 0;
-  p.z = 8;
-  p.y = world.terrainHeightAt(p.x, p.z) + 3;
-  p.speed = 0;
-  p.heading = 0;
-  p.pitch = 0;
-  p.roll = 0;
-  p.throttle = 0;
-  p.vy = 0;
-  p.fuel = 100;
-  p.hull = 100;
-  p.onGround = true;
-  p.stall = false;
-  p.crashed = false;
-  state.screen = SCREEN_TITLE;
-  return { screen: SCREEN_TITLE, best: 0 };
-}
-
-function stagePlay(world) {
-  world.reset();
-  const state = world.state;
-  const p = state.plane;
-  p.x = -28;
-  p.z = 480;
-  p.y = 70;
-  p.speed = 94;
-  p.heading = 0.03;
-  p.pitch = 0.02;
-  p.roll = -0.07;
-  p.throttle = 0.72;
-  p.vy = 0.5;
-  p.fuel = 78;
-  p.hull = 88;
-  p.onGround = false;
-  p.stall = false;
-  p.crashed = false;
-  state.phase = 1;
-  state.gauge.passed = true;
-  state.surveyProgress = 1;
-  state.canisters = 2;
-  state.elapsed = 24.5;
-  state.timeLeft = MISSION.timeLimit - state.elapsed;
-  state.score = 350;
-  const drone = state.drone;
-  drone.x = p.x + 54;
-  drone.y = p.y + 46;
-  drone.z = p.z + 185;
-  drone.hp = 42;
-  drone.active = true;
-  drone.destroyed = false;
-  drone.fireTimer = DRONE.fireInterval * 0.5;
-  state.tracers.push({ x: p.x, y: p.y + 4, z: p.z + 12,
-    tx: drone.x, ty: drone.y, tz: drone.z, life: 0.16, maxLife: 0.22, friendly: true });
-  state.damageNumbers.push({ x: drone.x, y: drone.y + 14, z: drone.z,
-    amount: 18, kind: 'friendly', life: 1.05, maxLife: 1.25 });
-  state.message = 'PONTOON IN SIGHT';
-  state.messageTimer = 2;
-  state.screen = SCREEN_PLAY;
-  return { screen: SCREEN_PLAY, best: 0 };
-}
-
-function stageDamage(world) {
-  world.reset();
-  const state = world.state;
-  const p = state.plane;
-  p.x = -35;
-  p.z = 455;
-  p.y = 70;
-  p.speed = 99;
-  p.heading = 0.02;
-  p.pitch = -0.03;
-  p.roll = 0.16;
-  p.throttle = 0.82;
-  p.vy = -1;
-  p.fuel = 49;
-  p.hull = 43;
-  p.onGround = false;
-  p.stall = false;
-  p.crashed = false;
-  state.phase = 1;
-  state.gauge.passed = true;
-  state.surveyProgress = 1;
-  state.canisters = 1;
-  state.elapsed = 58.2;
-  state.timeLeft = MISSION.timeLimit - state.elapsed;
-  state.score = 350;
-  const drone = state.drone;
-  drone.x = p.x + 55;
-  drone.y = p.y + 46;
-  drone.z = p.z + 180;
-  drone.hp = 25;
-  drone.active = true;
-  drone.destroyed = false;
-  drone.fireTimer = DRONE.fireInterval * 0.5;
-  state.tracers.push({ x: drone.x, y: drone.y, z: drone.z,
-    tx: p.x, ty: p.y, tz: p.z, life: 0.19, maxLife: 0.22, friendly: false });
-  state.damageNumbers.push({ x: p.x + 6, y: p.y + 14, z: p.z + 24,
-    amount: 7, kind: 'damage', life: 1.1, maxLife: 1.25 });
-  state.message = 'AIRFRAME HIT';
-  state.messageTimer = 2;
-  state.screen = SCREEN_PLAY;
-  return { screen: SCREEN_PLAY, best: 0 };
-}
-
-function stageEnd(world) {
-  world.reset();
-  const state = world.state;
-  const p = state.plane;
-  p.x = 0;
-  p.z = MISSION.finishRunway.start + 65;
-  p.y = world.terrainHeightAt(p.x, p.z) + 3;
-  p.speed = 28;
-  p.heading = 0;
-  p.pitch = 0;
-  p.roll = 0;
-  p.throttle = 0.12;
-  p.vy = -0.3;
-  p.fuel = 38;
-  p.hull = 88;
-  p.onGround = true;
-  p.stall = false;
-  p.crashed = false;
-  state.phase = 3;
-  state.gauge.passed = true;
-  state.target.passed = true;
-  state.surveyProgress = 1;
-  state.canisters = 1;
-  state.dropResult = 'success';
-  state.elapsed = 76.4;
-  state.timeLeft = MISSION.timeLimit - state.elapsed;
-  state.drone.active = false;
-  state.drone.destroyed = true;
-  state.drone.hp = 0;
-  state.landingGrade = gradeLanding(p);
-  state.timeBonus = recoveryBonus(state);
-  state.score = 1200 + state.timeBonus;
-  state.screen = SCREEN_WIN;
-  return { screen: SCREEN_WIN, best: state.score };
-}
+// Frozen, seeded scenes use the same world data and renderer as a real flight.
+import { RAIDER, RUNWAY } from './config.js';
+import { SCREEN_PLAY, SCREEN_TITLE, SCREEN_WIN } from './world.js';
 
 export function stageShot(name, world) {
-  if (name === 'play') return stagePlay(world);
-  if (name === 'damage') return stageDamage(world);
-  if (name === 'end') return stageEnd(world);
-  return stageStart(world);
+  world.reset();
+  const state = world.state;
+  const plane = state.plane;
+  if (name === 'start') {
+    state.screen = SCREEN_TITLE;
+    state.elapsed = 3.2;
+    plane.roll = -0.07;
+    return;
+  }
+  if (name === 'end') {
+    Object.assign(plane, { x: 0, y: 3, z: RUNWAY.start + 180, speed: 73, heading: 0,
+      pitch: 0, roll: 0, throttle: 0.23, vy: -5, fuel: 42, hull: 86 });
+    for (const gate of state.gates) gate.passed = true;
+    state.gateIndex = 3;
+    Object.assign(state.raider, { active: false, down: true, hp: 0 });
+    Object.assign(state, { screen: SCREEN_WIN, elapsed: 51.4, timeLeft: 58.6,
+      landingGrade: 'A', landingSink: 5, score: 3269 });
+    return;
+  }
+  Object.assign(plane, { x: -6, y: 112, z: 1400, speed: 109, heading: 0.02,
+    pitch: 0.01, roll: -0.09, throttle: 0.74, vy: 0, fuel: 57, hull: 86 });
+  for (const gate of state.gates) gate.passed = true;
+  state.gateIndex = 3;
+  Object.assign(state.raider, { active: true, down: false, hp: 56,
+    x: 35, y: 126, z: 1588, fireTimer: RAIDER.interval * 0.5 });
+  Object.assign(state, { screen: SCREEN_PLAY, elapsed: 23.8, timeLeft: 86.2, score: 750,
+    banner: 'RAIDER ON SCOPE', bannerSub: 'GATES 03 / 03 · HOLD F TO FIRE', bannerTimer: 2 });
+  state.tracers.push({ x: plane.x, y: plane.y + 1, z: plane.z + 12,
+    tx: state.raider.x, ty: state.raider.y, tz: state.raider.z,
+    friendly: true, life: 0.32, maxLife: 0.42 });
+  state.numbers.push({ x: state.raider.x + 10, y: state.raider.y + 12, z: state.raider.z,
+    amount: 22, friendly: true, life: 1.1, maxLife: 1.3 });
+  if (name === 'damage') {
+    plane.hull = 38;
+    plane.fuel = 29;
+    state.raider.hp = 34;
+    state.banner = 'AIRFRAME HIT';
+    state.bannerSub = 'BANK OR RELEASE A DECOY';
+    state.tracers.push({ x: state.raider.x, y: state.raider.y, z: state.raider.z,
+      tx: plane.x, ty: plane.y + 2, tz: plane.z + 15,
+      friendly: false, life: 0.38, maxLife: 0.42 });
+    state.numbers.push({ x: plane.x + 8, y: plane.y + 13, z: plane.z + 35,
+      amount: 9, friendly: false, life: 1.1, maxLife: 1.3 });
+  }
 }

@@ -4,7 +4,7 @@
 [![rank](https://make.fun/badge/best-flight-game-20261219-1200/AARenor/best_flight_game_20261219_1200/rank.svg)](https://make.fun/bounty/best-flight-game-20261219-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-flight-game-20261219-1200)
 [![reward](https://make.fun/badge/best-flight-game-20261219-1200/AARenor/best_flight_game_20261219_1200/reward.svg)](https://make.fun/bounty/best-flight-game-20261219-1200?utm_source=github&utm_medium=readme&utm_campaign=best-flight-game-20261219-1200)
 
-Siltwing: Floodline Dispatch is an offline daylight flight game about surveying a tide gauge, delivering flotation to a stranded pontoon, and landing a twin-boom utility plane on a levee airstrip. It is built with vanilla JavaScript ES modules and Canvas 2D, with procedural estuary scenery, original code-drawn aircraft and instruments, synthesised audio, and four deterministic seeded captures.
+NIGHTGLASS // Storm Interceptor is an offline canvas flight game about punching through three storm gates, disabling a raider, and landing on an illuminated runway. It uses original vanilla JavaScript modules, procedural storm terrain, code-drawn cockpit instruments and aircraft, synthesised audio, and deterministic seeded captures.
 
 ## Run it
 
