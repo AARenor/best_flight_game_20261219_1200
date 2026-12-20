@@ -1,4 +1,4 @@
-// NIGHTGLASS // Storm Interceptor publication entrypoint for the offline browser game.
+// GOLDEN HOUR // Salvage Run publication entrypoint for the offline browser game.
 // Copy the static game and captured views, then emit the scorer's dossier.
 import { cpSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";

@@ -1,7 +1,7 @@
-// Offline boot, fixed-step loop, input routing and deterministic shot entry points.
+// Offline boot, fixed-step flight loop and deterministic screenshot entry points.
 import { BEST_KEY, STEP } from './config.js';
-import { createWorld, EVENT_CRASH, EVENT_DECOY, EVENT_FIRE, EVENT_GATE, EVENT_HIT,
-  EVENT_RAIDER_DOWN, EVENT_STALL, EVENT_WIN, SCREEN_OVER, SCREEN_PAUSED,
+import { createWorld, EVENT_CRASH, EVENT_DECOY, EVENT_FIRE, EVENT_RECOVERY, EVENT_HIT,
+  EVENT_DRONE_DOWN, EVENT_STALL, EVENT_WIN, SCREEN_OVER, SCREEN_PAUSED,
   SCREEN_PLAY, SCREEN_TITLE, SCREEN_WIN } from './world.js';
 import { CONFIRM, DECOY, PAUSE, RESTART, createInput } from './input.js';
 import { createAudio } from './audio.js';
@@ -35,7 +35,7 @@ function showShot(name) {
   requestAnimationFrame(() => {
     renderer.draw(world.state, 0);
     window.__shotReady = true;
-    announce('Nightglass screenshot: ' + name + '.');
+    announce('GOLDEN HOUR / SALVAGE RUN screenshot: ' + name + '.');
   });
 }
 
@@ -43,30 +43,30 @@ function run() {
   let best = loadBest();
   let last = performance.now();
   let accumulator = 0;
-  let throttle = 0.7;
+  let throttle = world.state.plane.throttle;
   let pendingDecoy = false;
 
   function startFlight() {
     world.reset();
     world.state.screen = SCREEN_PLAY;
-    throttle = 0.7;
+    throttle = world.state.plane.throttle;
     accumulator = 0;
     pendingDecoy = false;
     input.resetSteering();
     audio.start();
-    announce('Intercept started. Fly through three storm gates, disable the raider, then land on runway 04.');
+    announce('Flight started. Recover three pods with E, defend against the drone, then land on the mesa runway.');
   }
   function handleEvents(events) {
     if (events & EVENT_FIRE) audio.fire();
-    if (events & EVENT_GATE) { audio.gate(); announce('Storm gate ' + world.state.gateIndex + ' of 3 cleared.'); }
+    if (events & EVENT_RECOVERY) { audio.recovery(); announce('Salvage pod ' + world.state.podIndex + ' of 3 recovered.'); }
     if (events & EVENT_HIT) { audio.hit(); announce('Aircraft hit. Hull ' + Math.round(world.state.plane.hull) + ' percent.'); }
     if (events & EVENT_DECOY) audio.decoy();
-    if (events & EVENT_RAIDER_DOWN) { audio.gate(); announce('Raider disabled. Complete the gates and land on runway 04.'); }
+    if (events & EVENT_DRONE_DOWN) { audio.recovery(); announce('Rival drone disabled. Recover all pods and land on the mesa runway.'); }
     if (events & EVENT_STALL) announce('Stall warning. Lower the nose and add power.');
     if (events & EVENT_WIN) {
       audio.win();
       if (world.state.score > best) { best = world.state.score; saveBest(best); }
-      announce('Intercept complete. Landing grade ' + world.state.landingGrade + '.');
+      announce('Salvage complete. Landing grade ' + world.state.landingGrade + '.');
     }
     if (events & EVENT_CRASH) { audio.crash(); announce('Flight ended: ' + world.state.overReason + '.'); }
   }
@@ -87,12 +87,12 @@ function run() {
       else if (screen === SCREEN_PAUSED) { world.state.screen = SCREEN_PLAY; announce('Flight resumed.'); }
     }
     if (world.state.screen === SCREEN_PLAY) {
-      throttle = clamp(throttle + input.throttle() * dt * 0.65, 0, 1);
       if (actions & DECOY) pendingDecoy = true;
       accumulator += dt;
       while (accumulator >= STEP && world.state.screen === SCREEN_PLAY) {
+        throttle = clamp(throttle + input.throttle() * STEP * 0.65, 0, 1);
         world.step(STEP, { throttle, pitch: input.pitch(), roll: input.roll(),
-          fire: input.fire(), decoy: pendingDecoy });
+          fire: input.fire(), tractor: input.recover(), decoy: pendingDecoy });
         pendingDecoy = false;
         handleEvents(world.state.events);
         accumulator -= STEP;

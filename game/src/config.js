@@ -8,14 +8,13 @@ export const FLIGHT = {
   landingSpeed: 108, landingSink: 21, clearance: 3,
 };
 
-export const GATE_LAYOUT = [
-  { x: 0, y: 108, z: 430, rx: 100, ry: 72 },
-  { x: -35, y: 122, z: 860, rx: 100, ry: 72 },
-  { x: 35, y: 105, z: 1290, rx: 105, ry: 76 },
+export const POD_LAYOUT = [
+  { x: 0, y: 150, z: 520, rx: 95, ry: 65 },
+  { x: -90, y: 175, z: 1120, rx: 95, ry: 65 },
+  { x: 80, y: 145, z: 1720, rx: 95, ry: 65 },
 ];
-
-export const RUNWAY = { x: 0, start: 2550, end: 3210, width: 154, name: '04' };
-export const RAIDER = { maxHp: 100, interval: 0.7, range: 420 };
+export const RUNWAY = { x: 0, start: 3200, end: 4300, width: 220, y: 60, name: '07' };
+export const DRONE = { maxHp: 100, interval: 0.7, range: 420 };
 export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
 export const MONO = 'ui-monospace, "SFMono-Regular", Consolas, monospace';
-export const BEST_KEY = 'nightglass-storm-interceptor.best';
+export const BEST_KEY = 'golden-hour-salvage-run.best';

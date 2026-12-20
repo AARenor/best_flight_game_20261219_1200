@@ -1,4 +1,4 @@
-// Input is sampled by the fixed-step simulation; discrete actions are latched.
+// Keyboard actions are latched until the next animation frame.
 export const CONFIRM = 1;
 export const PAUSE = 2;
 export const RESTART = 4;
@@ -7,7 +7,7 @@ export const DECOY = 8;
 const HANDLED = new Set([
   'KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyI', 'KeyK',
   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
-  'KeyF', 'Space', 'Enter', 'KeyE', 'KeyP', 'Escape', 'KeyR',
+  'KeyF', 'Space', 'Enter', 'KeyE', 'KeyQ', 'KeyP', 'Escape', 'KeyR',
 ]);
 
 export function createInput(canvas) {
@@ -24,7 +24,7 @@ export function createInput(canvas) {
     if (event.code === 'Enter' || event.code === 'Space') actions |= CONFIRM;
     if (event.code === 'KeyP' || event.code === 'Escape') actions |= PAUSE;
     if (event.code === 'KeyR') actions |= RESTART;
-    if (event.code === 'KeyE') actions |= DECOY;
+    if (event.code === 'KeyQ') actions |= DECOY;
   });
   window.addEventListener('keyup', (event) => held.delete(event.code));
   window.addEventListener('blur', () => { held.clear(); mouseFire = false; mouseActive = false; });
@@ -59,6 +59,7 @@ export function createInput(canvas) {
       return keys || (mouseActive ? pointerAxis(-mouseY) : 0);
     },
     fire() { return held.has('KeyF') || held.has('Space') || mouseFire; },
+    recover() { return held.has('KeyE'); },
     resetSteering() { mouseActive = false; },
     takeActions() { const result = actions; actions = 0; return result; },
   };
